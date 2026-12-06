@@ -14,11 +14,11 @@ export function Badge({ kind, value }) {
   );
 }
 
-export function ErrorState({ error, onRetry, onClear }) {
+export function ErrorState({ error, onRetry, onClear, title = 'Couldn’t load reports' }) {
   return (
     <div className="rp-state rp-state-error" role="alert">
       <AlertCircle size={28} aria-hidden="true" />
-      <h3>Couldn’t load reports</h3>
+      <h3>{title}</h3>
       <p>{error?.message || 'Something went wrong.'}</p>
       <div className="rp-state-actions">
         <button type="button" className="rp-btn" onClick={onRetry}>

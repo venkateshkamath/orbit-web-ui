@@ -5,7 +5,7 @@ import {
   Download, ChevronLeft, Calendar, Search, 
   Globe, MessageSquareText, Bug,
   Lightbulb, Paintbrush, Zap, ShieldAlert, Image as ImageIcon, ExternalLink,
-  Flag, LogOut
+  Flag, LogOut, Ban
 } from 'lucide-react';
 import { useAdminAuth } from '../auth/adminAuthContext';
 import { 
@@ -322,6 +322,10 @@ export default function Dashboard() {
         <Link to="/orbit-admin/reports" className="dashboard-tab">
           <Flag size={16} />
           Reports
+        </Link>
+        <Link to="/orbit-admin/banned-users" className="dashboard-tab">
+          <Ban size={16} />
+          Banned users
         </Link>
       </nav>
 

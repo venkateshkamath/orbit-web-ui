@@ -28,7 +28,7 @@ export const clearToken = () => {
   }
 };
 
-async function adminFetch(path, { signal, params } = {}) {
+async function adminFetch(path, { signal, params, body: payload } = {}) {
   const url = new URL(path, window.location.origin);
   for (const [key, value] of Object.entries(params || {})) {
     if (Array.isArray(value)) {
@@ -41,9 +41,15 @@ async function adminFetch(path, { signal, params } = {}) {
   let res;
   try {
     res = await fetch(url, {
+      method: payload ? 'POST' : 'GET',
       cache: 'no-store',
       signal,
-      headers: { Accept: 'application/json', Authorization: `Bearer ${getToken() ?? ''}` },
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${getToken() ?? ''}`,
+        ...(payload && { 'Content-Type': 'application/json' }),
+      },
+      body: payload && JSON.stringify(payload),
     });
   } catch (err) {
     if (err?.name === 'AbortError') throw err;
@@ -72,3 +78,25 @@ export const verifySession = (signal) => adminFetch('/api/admin/session', { sign
 export const getReports = (params, signal) => adminFetch('/api/admin/reports', { params, signal });
 export const getReportsOverview = (params, signal) =>
   adminFetch('/api/admin/reports/overview', { params, signal });
+export const updateReportStatus = (reportId, status, note) =>
+  adminFetch(`/api/admin/reports/${encodeURIComponent(reportId)}/status`, { body: { status, note } });
+export const getUserBan = (userId, signal) =>
+  adminFetch(`/api/admin/users/${encodeURIComponent(userId)}/ban`, { signal });
+export const banUser = (userId, ban) =>
+  adminFetch(`/api/admin/users/${encodeURIComponent(userId)}/ban`, { body: ban });
+export const unbanUser = (userId, reason) =>
+  adminFetch(`/api/admin/users/${encodeURIComponent(userId)}/unban`, { body: { reason } });
+export const getMessageStatus = (messageId, signal) =>
+  adminFetch(`/api/admin/messages/${encodeURIComponent(messageId)}`, { signal });
+export const deleteMessage = (messageId, reason) =>
+  adminFetch(`/api/admin/messages/${encodeURIComponent(messageId)}/delete`, { body: { reason } });
+export const restoreMessage = (messageId, reason) =>
+  adminFetch(`/api/admin/messages/${encodeURIComponent(messageId)}/restore`, { body: { reason } });
+export const getEventStatus = (eventId, signal) =>
+  adminFetch(`/api/admin/events/${encodeURIComponent(eventId)}`, { signal });
+export const deleteEvent = (eventId, reason) =>
+  adminFetch(`/api/admin/events/${encodeURIComponent(eventId)}/delete`, { body: { reason } });
+export const restoreEvent = (eventId, reason) =>
+  adminFetch(`/api/admin/events/${encodeURIComponent(eventId)}/restore`, { body: { reason } });
+export const getBannedUsers = (page, signal) =>
+  adminFetch('/api/admin/bans', { params: { page }, signal });

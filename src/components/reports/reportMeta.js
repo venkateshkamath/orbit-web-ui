@@ -4,10 +4,10 @@ import { AlertOctagon, CalendarDays, Flag, MessageSquare, ShieldAlert, Sparkles,
 // Keys mirror the enums in orbit-report-core-api (src/models/report.js).
 
 export const STATUS_META = {
-  open: { label: 'Open', color: '#FF6B6B' },
-  reviewed: { label: 'Reviewed', color: '#C4B5FD' },
-  actioned: { label: 'Actioned', color: '#5EEAD4' },
-  dismissed: { label: 'Dismissed', color: '#9CA3B0' },
+  pending: { label: 'Pending', color: '#FFB347', hint: 'Not looked at yet.' },
+  under_review: { label: 'Under review', color: '#C4B5FD', hint: 'An admin is looking into it.' },
+  resolved: { label: 'Resolved', color: '#9CA3B0', hint: 'Looked into. No action was needed.' },
+  action_taken: { label: 'Action taken', color: '#5EEAD4', hint: 'Looked into, and something was done about it.' },
 };
 
 export const REASON_META = {

@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronLeft, Download, Flag, Info, LayoutDashboard, LogOut, RefreshCw } from 'lucide-react';
+import { Ban, ChevronLeft, Download, Flag, Info, LayoutDashboard, LogOut, RefreshCw } from 'lucide-react';
 import { useAdminAuth } from '../../auth/adminAuthContext';
 import { getReports } from '../../services/adminApi';
 import ReportsFilters from './ReportsFilters';
@@ -50,6 +50,11 @@ export default function Reports() {
   const [exportError, setExportError] = useState('');
 
   const closeDrawer = useCallback(() => setSelected(null), []);
+  // `report` is the updated report, or null when someone else changed it first.
+  const onStatusChanged = useCallback((report) => {
+    if (report) setSelected(report);
+    refresh();
+  }, [refresh]);
 
   const onSort = (key) => {
     const sameKey = filters.sort === key;
@@ -71,6 +76,21 @@ export default function Reports() {
   };
 
   const data = list.data;
+  // The open report follows the list when it reloads, so another admin's change shows up here.
+  // History only ever grows, so the copy with more entries is the newer one.
+  const listed = data?.items.find((r) => r.id === selected?.id);
+  const open = listed && listed.statusHistory.length > selected.statusHistory.length ? listed : selected;
+  // Previous/next walk the reports on the current page of the table, in the order shown. If the
+  // open report has dropped out of the list (a filter no longer matches it), there is no place to
+  // step from, so the buttons are left out.
+  const items = data?.items ?? [];
+  const position = open ? items.findIndex((r) => r.id === open.id) : -1;
+  const nav = position < 0 ? null : {
+    index: position,
+    total: items.length,
+    onPrev: position > 0 ? () => setSelected(items[position - 1]) : null,
+    onNext: position < items.length - 1 ? () => setSelected(items[position + 1]) : null,
+  };
   const capped = data?.capped || overview.data?.capped;
   const fatal = list.error && !data;
 
@@ -116,6 +136,10 @@ export default function Reports() {
           Reports
           {overview.data && <span className="dashboard-tab-count">{overview.data.kpis.total}</span>}
         </span>
+        <Link to="/orbit-admin/banned-users" className="dashboard-tab">
+          <Ban size={16} />
+          Banned users
+        </Link>
       </nav>
 
       {capped && (
@@ -175,7 +199,7 @@ export default function Reports() {
         </>
       )}
 
-      <ReportDetailDrawer report={selected} onClose={closeDrawer} />
+      <ReportDetailDrawer report={open} onClose={closeDrawer} onStatusChanged={onStatusChanged} nav={nav} />
     </div>
   );
 }

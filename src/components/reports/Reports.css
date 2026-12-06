@@ -224,29 +224,233 @@
 .rp-drawer-root { position: fixed; inset: 0; z-index: 1000; }
 .rp-drawer-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,0.55); animation: rp-fade .2s ease; }
 .rp-drawer {
-  position: absolute; top: 0; right: 0; height: 100%; width: min(520px, 100%);
+  position: absolute; top: 0; right: 0; height: 100%; width: min(720px, 100%);
   background: #14141F; border-left: 1px solid var(--rp-border); color: var(--rp-text);
   display: flex; flex-direction: column; animation: rp-slide .25s ease; outline: none;
 }
 @keyframes rp-fade { from { opacity: 0; } }
 @keyframes rp-slide { from { transform: translateX(32px); opacity: 0; } }
-.rp-drawer-head { display: flex; justify-content: space-between; gap: 12px; padding: 24px; border-bottom: 1px solid var(--rp-border); }
-.rp-drawer-head h2 { font-size: 1.3rem; margin: 10px 0 4px; overflow-wrap: anywhere; }
+.rp-drawer-bar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px 0 24px; }
+.rp-drawer-nav { display: flex; align-items: center; gap: 4px; }
+.rp-drawer-nav .rp-small { margin-left: 8px; }
+.rp-drawer-close { margin-left: auto; }
+.rp-icon-btn[aria-disabled='true'] { opacity: .35; cursor: not-allowed; }
+.rp-icon-btn[aria-disabled='true']:hover { background: transparent; color: var(--rp-muted); }
+.rp-drawer-head { flex: none; display: flex; align-items: flex-start; gap: 14px; padding: 4px 24px 16px; }
+.rp-drawer-icon {
+  --rp-badge: #9CA3B0;
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px;
+  color: var(--rp-badge); background: color-mix(in srgb, var(--rp-badge) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--rp-badge) 32%, transparent);
+}
+.rp-drawer-titles { flex: 1; min-width: 0; }
+.rp-drawer-head h2 {
+  font-size: 1.3rem; line-height: 1.3; margin: 8px 0 4px; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
 .rp-drawer-badges { display: flex; gap: 8px; flex-wrap: wrap; }
-.rp-drawer-body { overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 28px; }
-.rp-drawer-body h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--rp-muted); margin-bottom: 8px; }
+
+/* Status sits under the header, always in view, so moving a report on never needs a scroll. */
+.rp-statusbar {
+  flex: none; max-height: 50%; overflow-y: auto;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px;
+  padding: 12px 24px; background: rgba(255,255,255,0.03);
+  border-top: 1px solid var(--rp-border); border-bottom: 1px solid var(--rp-border);
+}
+.rp-statusbar-now { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.rp-statusbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.rp-statusbar > .rp-ban-form, .rp-statusbar > .rp-notice { flex: 1 1 100%; }
+.rp-btn.rp-btn-sm { padding: 6px 12px; font-size: 0.85rem; border-radius: 10px; min-height: 36px; }
+.rp-btn.rp-btn-primary { background: #6D5BD0; border-color: transparent; color: #fff; }
+.rp-btn.rp-btn-primary:hover:not(:disabled) { background: #7C6AE6; }
+
+/* Offered after the admin acts on the content or account: record it on the report. */
+.rp-suggest {
+  flex: 1 1 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap;
+  padding: 10px 14px; border-radius: 12px; font-size: 0.9rem; line-height: 1.45;
+  background: rgba(94,234,212,0.08); border: 1px solid rgba(94,234,212,0.3); color: #A7F3E6;
+}
+.rp-suggest-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Loading placeholders that hold a panel's space. */
+.rp-panel-skel { align-self: stretch; display: flex; flex-direction: column; gap: 10px; }
+
+/* Activity timeline */
+.rp-timeline { list-style: none; display: flex; flex-direction: column; margin-top: 4px; }
+.rp-tl-item { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 0 0 18px 24px; }
+.rp-tl-item:last-child { padding-bottom: 0; }
+.rp-tl-item::before { /* the line */
+  content: ''; position: absolute; left: 5px; top: 14px; bottom: -2px; width: 2px; background: var(--rp-border);
+}
+.rp-tl-item:last-child::before { display: none; }
+.rp-tl-item::after { /* the dot */
+  content: ''; position: absolute; left: 0; top: 4px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--rp-dot, #9CA3B0); box-shadow: 0 0 0 3px var(--rp-bg-card);
+}
+.rp-tl-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; overflow-wrap: anywhere; }
+.rp-tl-scope {
+  padding: 1px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 600; color: var(--rp-muted);
+  border: 1px solid var(--rp-border);
+}
+.rp-tl-scope.is-account { color: #C4B5FD; border-color: rgba(196,181,253,0.35); background: rgba(196,181,253,0.1); }
+.rp-tl-note { font-size: 0.9rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.rp-tabs { flex: none; display: flex; gap: 4px; padding: 0 24px; border-bottom: 1px solid var(--rp-border); }
+.rp-tab {
+  min-height: 44px; padding: 0 16px; margin-bottom: -1px; background: none; border: none;
+  border-bottom: 2px solid transparent; color: var(--rp-muted); font: inherit; font-weight: 600; cursor: pointer;
+}
+.rp-tab:hover { color: var(--rp-text); }
+.rp-tab[aria-selected='true'] { color: var(--rp-text); border-bottom-color: #C4B5FD; }
+
+.rp-drawer-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 24px; }
+.rp-panel { display: flex; flex-direction: column; gap: 12px; }
+.rp-panel[hidden] { display: none; }
+.rp-drawer button:focus-visible, .rp-drawer summary:focus-visible, .rp-drawer a:focus-visible {
+  outline: 2px solid #C4B5FD; outline-offset: 2px;
+}
+
+/* A card per topic. The moderation panels reuse .rp-ban, so they get the same frame in here. */
+.rp-sec, .rp-drawer-body .rp-ban {
+  background: var(--rp-bg-card); border: 1px solid var(--rp-border); border-radius: 16px;
+  padding: 16px 18px; min-width: 0;
+}
+.rp-sec { display: flex; flex-direction: column; gap: 12px; }
+.rp-sec > .rp-image { align-self: flex-start; }
+.rp-drawer-body h4 { margin: 0; font-size: 1rem; font-weight: 700; color: var(--rp-text); }
+.rp-drawer-body h5, .rp-ban h5 { margin: 4px 0 0; font-size: 0.8rem; font-weight: 600; color: var(--rp-muted); }
+.rp-count {
+  margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 700;
+  color: var(--rp-muted); background: rgba(255,255,255,0.07); vertical-align: 1px;
+}
+/* A form inside a card needs to read as a layer, so it is darker than the card. */
+.rp-drawer-body .rp-ban-form { background: rgba(0,0,0,0.25); }
+
+/* The reported message itself: the one thing a moderator must read. */
+.rp-evidence {
+  padding: 12px 14px; font-size: 1rem; line-height: 1.55; border-radius: 4px 14px 14px 14px;
+  background: rgba(196,181,253,0.1); border: 1px solid rgba(196,181,253,0.25);
+}
+
+/* Who or what was reported. */
+.rp-subject-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.rp-subject-head > .rp-badge { margin-left: auto; flex: none; }
+.rp-subject-id { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.rp-subject-name { font-size: 1.05rem; overflow-wrap: anywhere; }
+.rp-meta, .rp-meta-list li { display: inline-flex; align-items: center; gap: 6px; color: var(--rp-muted); font-size: 0.85rem; }
+.rp-meta-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.rp-subject-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.rp-cover { display: block; border-radius: 12px; overflow: hidden; border: 1px solid var(--rp-border); }
+.rp-cover img { display: block; width: 100%; max-height: 220px; object-fit: cover; }
+.rp-avatar {
+  flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; overflow: hidden;
+  font-weight: 700; color: #C4B5FD; background: rgba(196,181,253,0.14); border: 1px solid rgba(196,181,253,0.3);
+}
+.rp-avatar-lg { width: 64px; height: 64px; font-size: 1.5rem; }
+.rp-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+/* Long text is cut to a few lines until asked for. */
+.rp-clamp { white-space: pre-wrap; overflow-wrap: anywhere; }
+.rp-clamp.is-clamped {
+  display: -webkit-box; -webkit-line-clamp: var(--rp-lines, 3); -webkit-box-orient: vertical; overflow: hidden;
+}
+.rp-link-btn {
+  align-self: flex-start; padding: 2px 0; background: none; border: none; font: inherit; font-size: 0.85rem;
+  font-weight: 600; color: #C4B5FD; cursor: pointer;
+}
+.rp-link-btn:hover { text-decoration: underline; }
+.rp-thumbs { display: flex; gap: 8px; flex-wrap: wrap; }
+.rp-thumb { display: block; width: 96px; height: 96px; border-radius: 10px; overflow: hidden; border: 1px solid var(--rp-border); }
+.rp-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rp-tally { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; }
+.rp-tally b { font-weight: 800; }
+
+/* Collapsible: status history, extra actions, technical details. */
+.rp-fold { align-self: stretch; }
+.rp-fold > summary {
+  display: flex; align-items: center; gap: 8px; width: fit-content; padding: 4px 0;
+  font-size: 0.85rem; font-weight: 600; color: var(--rp-muted); cursor: pointer; list-style: none;
+}
+.rp-fold > summary::-webkit-details-marker { display: none; }
+.rp-fold > summary::before { content: '▸'; font-size: 0.75rem; }
+.rp-fold[open] > summary::before { content: '▾'; }
+.rp-fold > summary:hover { color: var(--rp-text); }
+.rp-fold > summary:focus-visible { outline: 2px solid #C4B5FD; outline-offset: 2px; border-radius: 4px; }
+.rp-fold[open] > summary { margin-bottom: 8px; }
+.rp-more { padding: 8px 18px; border-radius: 16px; border: 1px dashed var(--rp-border); }
+.rp-more[open] { padding-bottom: 12px; }
+.rp-more .rp-ban { padding: 0; background: none; border: none; }
+.rp-tech > .rp-fields { margin-top: 0; }
+
 .rp-fields { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
 .rp-field dt { font-size: 0.75rem; color: var(--rp-muted); }
 .rp-field dd { margin-top: 2px; overflow-wrap: anywhere; white-space: pre-wrap; }
 .rp-field code { font-size: 0.8rem; color: #C4B5FD; }
 .rp-plain-list { list-style: none; display: flex; flex-direction: column; gap: 4px; }
-.rp-reporter-list { list-style: none; display: flex; flex-direction: column; gap: 12px; }
-.rp-reporter-list li { padding: 14px; border-radius: 14px; background: var(--rp-bg-card); border: 1px solid var(--rp-border); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
-.rp-reporter-head { display: flex; justify-content: space-between; gap: 12px; width: 100%; flex-wrap: wrap; }
+.rp-reporter-list { list-style: none; display: flex; flex-direction: column; }
+/* Separated by hairlines rather than boxed: they already sit inside a card. */
+.rp-reporter-list li { padding: 14px 0; border-top: 1px solid var(--rp-border); display: flex; gap: 12px; align-items: flex-start; }
+.rp-reporter-list li:first-child { border-top: none; padding-top: 4px; }
+.rp-reporter-list li:last-child { padding-bottom: 0; }
+.rp-reporter-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.rp-reporter-main > .rp-quote { align-self: stretch; }
+.rp-reporter-head { display: flex; align-items: center; gap: 8px; width: 100%; flex-wrap: wrap; }
+.rp-reporter-head time { margin-left: auto; }
 .rp-quote { border-left: 3px solid #C4B5FD; padding-left: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rp-image { display: inline-flex; flex-direction: column; gap: 6px; color: var(--rp-muted); font-size: 0.8rem; text-decoration: none; }
 .rp-image img { max-width: 100%; max-height: 220px; border-radius: 12px; border: 1px solid var(--rp-border); object-fit: cover; }
 .rp-image span { display: inline-flex; gap: 6px; align-items: center; }
+
+/* ── Account moderation ────────────────────── */
+.rp-ban { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.rp-ban .rp-fields { margin-top: 0; }
+.rp-ban .rp-notice { align-self: stretch; }
+.rp-ban-who { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; overflow-wrap: anywhere; }
+.rp-ban-form { align-self: stretch; display: flex; flex-direction: column; gap: 14px; padding: 14px; border-radius: 14px; background: var(--rp-bg-card); border: 1px solid var(--rp-border); }
+.rp-ban-form fieldset { border: none; display: flex; flex-direction: column; gap: 10px; }
+.rp-ban-form legend, .rp-ban-reason { font-size: 0.8rem; color: var(--rp-muted); }
+.rp-ban-form legend { margin-bottom: 8px; }
+.rp-ban-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.rp-ban-options label { display: inline-flex; gap: 6px; align-items: center; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--rp-border); cursor: pointer; font-size: 0.85rem; }
+.rp-ban-options label.is-selected { border-color: #C4B5FD; background: rgba(196,181,253,0.12); }
+.rp-ban-options input { accent-color: #C4B5FD; }
+.rp-ban-custom { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.rp-ban-custom input { width: 110px; }
+.rp-ban-custom input, .rp-ban-custom select, .rp-ban-reason textarea {
+  min-height: 40px; padding: 8px 10px; background: #0F0F1A; color: var(--rp-text);
+  border: 1px solid var(--rp-border); border-radius: 10px; font: inherit; color-scheme: dark;
+}
+.rp-ban-reason { display: flex; flex-direction: column; gap: 6px; }
+.rp-ban-reason textarea { resize: vertical; font-size: 0.9rem; }
+.rp-ban-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.rp-btn.rp-btn-danger { background: #8F2D3A; border-color: rgba(255,107,107,0.4); }
+.rp-btn.rp-btn-danger:hover:not(:disabled) { background: #A93545; }
+/* Buttons that open a destructive form are outlined; only the confirm inside it is solid red. */
+.rp-btn.rp-btn-danger-outline { background: transparent; color: #FF9B9B; border-color: rgba(255,107,107,0.5); }
+.rp-btn.rp-btn-danger-outline:hover:not(:disabled) { background: rgba(255,107,107,0.12); }
+.rp-danger-zone {
+  align-self: stretch; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 12px 14px; border-radius: 12px; font-size: 0.85rem; line-height: 1.45;
+  border: 1px solid rgba(255,107,107,0.3); background: rgba(255,107,107,0.05);
+}
+.rp-ban-buttons { align-items: center; }
+.rp-ban textarea:focus-visible, .rp-drawer input:focus-visible, .rp-drawer select:focus-visible {
+  outline: 2px solid #C4B5FD; outline-offset: 2px;
+}
+.rp-notice-success { background: rgba(94,234,212,0.08); border-color: rgba(94,234,212,0.3); color: #A7F3E6; }
+.rp-ban-who { align-self: flex-start; }
+.rp-ban-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+.rp-ban-check { display: flex; gap: 8px; align-items: flex-start; font-size: 0.85rem; cursor: pointer; }
+.rp-ban-check input { margin-top: 3px; accent-color: #FF6B6B; }
+.rp-ban-warning { font-size: 0.9rem; line-height: 1.5; overflow-wrap: anywhere; }
+.rp-history { align-self: stretch; display: flex; flex-direction: column; gap: 8px; list-style: none; }
+.rp-history li { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--rp-border); font-size: 0.85rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+.rp-banned-list { display: flex; flex-direction: column; gap: 12px; list-style: none; }
+.rp-banned-item { padding: 16px; border-radius: 16px; background: var(--rp-bg-card); border: 1px solid var(--rp-border); display: flex; flex-direction: column; gap: 12px; overflow-wrap: anywhere; }
+.rp-banned-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.rp-banned-item .rp-ban { border-top: 1px solid var(--rp-border); padding-top: 16px; }
+.rp-banned-item .rp-ban h4, .rp-banned-item .rp-ban h5 { margin: 0; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--rp-muted); }
+.rp-pager { display: flex; gap: 12px; align-items: center; justify-content: flex-end; }
 
 a.dashboard-tab { text-decoration: none; }
 
@@ -276,6 +480,13 @@ a.dashboard-tab { text-decoration: none; }
   .rp-pagination { gap: 12px; padding: 12px 16px; }
   .rp-pagination > .rp-muted { width: 100%; }
   .rp-drawer { width: 100%; border-left: none; }
+  .rp-drawer-head, .rp-statusbar, .rp-tabs, .rp-drawer-body { padding-left: 16px; padding-right: 16px; }
+  .rp-drawer-head { gap: 10px; }
+  .rp-drawer-icon { width: 38px; height: 38px; }
+  .rp-statusbar-actions { width: 100%; }
+  .rp-statusbar-actions .rp-btn { flex: 1 1 auto; justify-content: center; min-height: 44px; }
+  .rp-tab { flex: 1; }
+  .rp-thumb { width: 80px; height: 80px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

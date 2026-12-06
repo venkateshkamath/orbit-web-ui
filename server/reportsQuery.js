@@ -1,7 +1,7 @@
 // Pure helpers: validate query params, normalise, filter, sort, paginate and aggregate reports.
 // The report service snapshot is an unvalidated Mixed field, so everything here reads defensively.
 
-export const STATUSES = ['open', 'reviewed', 'actioned', 'dismissed'];
+export const STATUSES = ['pending', 'under_review', 'resolved', 'action_taken'];
 export const TARGET_TYPES = ['user', 'catchup', 'message'];
 export const REPORT_TYPES = ['spam', 'harassment', 'inappropriate', 'scam', 'other'];
 export const SORT_FIELDS = ['created_at', 'status', 'report_type', 'target_type', 'reporters'];
@@ -124,7 +124,11 @@ export function presentReport(raw) {
 
   return {
     id: str(r.id),
-    status: str(r.status) || 'open',
+    status: str(r.status) || 'pending',
+    statusHistory: (Array.isArray(r.status_history) ? r.status_history : []).map((x) => {
+      const e = obj(x);
+      return { from: str(e.from), to: str(e.to), admin: str(e.admin), note: str(e.note), at: str(e.at) };
+    }),
     targetType,
     targetId,
     targetLabel: labelFor(targetType, targetId, snapshot),
@@ -312,25 +316,25 @@ export function buildInsights(reports, now = Date.now()) {
     });
   }
 
-  const open = reports.filter((r) => r.status === 'open');
-  if (open.length) {
-    const oldest = Math.min(...open.map((r) => time(r.createdAt)));
+  const waiting = reports.filter((r) => r.status === 'pending');
+  if (waiting.length) {
+    const oldest = Math.min(...waiting.map((r) => time(r.createdAt)));
     const ageDays = Math.floor((now - oldest) / DAY_MS);
     if (ageDays >= 3) {
       insights.push({
         id: 'stale-open',
         severity: ageDays >= 7 ? 'critical' : 'warning',
-        title: 'Open reports are going stale',
-        detail: `The oldest unresolved report is ${ageDays} days old (${open.length} open in total).`,
+        title: 'Pending reports are going stale',
+        detail: `The oldest pending report is ${ageDays} days old (${waiting.length} pending in total).`,
       });
     }
-    const withEvidence = open.filter((r) => r.hasEvidence).length;
+    const withEvidence = waiting.filter((r) => r.hasEvidence).length;
     if (withEvidence) {
       insights.push({
         id: 'evidence',
         severity: 'info',
-        title: 'Open reports with screenshot evidence',
-        detail: `${withEvidence} open report${withEvidence > 1 ? 's include' : ' includes'} screenshots, so they can be reviewed quickly.`,
+        title: 'Pending reports with screenshot evidence',
+        detail: `${withEvidence} pending report${withEvidence > 1 ? 's include' : ' includes'} screenshots, so they can be reviewed quickly.`,
       });
     }
   }
@@ -347,7 +351,7 @@ export function buildOverview(reports, now = Date.now()) {
   return {
     kpis: {
       total,
-      open: reports.filter((r) => r.status === 'open').length,
+      pending: reports.filter((r) => r.status === 'pending').length,
       last24h: reports.filter((r) => now - time(r.createdAt) <= DAY_MS).length,
       uniqueReporters: new Set(reports.flatMap((r) => r.reporters.map((p) => p.id || p.name))).size,
       repeatTargets: targets.filter((t) => t.reporters >= 2).length,

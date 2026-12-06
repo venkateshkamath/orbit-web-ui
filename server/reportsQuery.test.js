@@ -24,15 +24,15 @@ const raw = (over = {}) => ({
   description: '',
   screenshot: null,
   snapshot: { username: 'bob', display_name: 'Bob' },
-  status: 'open',
+  status: 'pending',
   created_at: ago(H),
   ...over,
 });
 
 const fixtures = () => [
   raw({ id: 'a', report_type: 'spam', created_at: ago(1 * H), target_id: 't1' }),
-  raw({ id: 'b', report_type: 'harassment', target_type: 'message', target_id: 'm1', reporter: { id: 'u2', name: 'Ravi' }, snapshot: { content: 'hello there' }, created_at: ago(2 * D), status: 'reviewed' }),
-  raw({ id: 'c', report_type: 'scam', target_type: 'catchup', target_id: 'e1', snapshot: { event_name: 'Free Money Meetup' }, created_at: ago(5 * D), status: 'dismissed',
+  raw({ id: 'b', report_type: 'harassment', target_type: 'message', target_id: 'm1', reporter: { id: 'u2', name: 'Ravi' }, snapshot: { content: 'hello there' }, created_at: ago(2 * D), status: 'under_review' }),
+  raw({ id: 'c', report_type: 'scam', target_type: 'catchup', target_id: 'e1', snapshot: { event_name: 'Free Money Meetup' }, created_at: ago(5 * D), status: 'resolved',
     reporters: [
       { id: 'u1', name: 'Asha', report_type: 'scam', screenshot: 'https://x/y.png', reported_at: ago(5 * D) },
       { id: 'u3', name: 'Mei', report_type: 'scam', reported_at: ago(4 * D) },
@@ -41,9 +41,9 @@ const fixtures = () => [
 ].map(presentReport);
 
 test('parseQuery applies defaults and accepts comma lists', () => {
-  const r = parseQuery({ status: 'open,reviewed', report_type: ['spam', 'scam'], q: '  HeLLo ' });
+  const r = parseQuery({ status: 'pending,under_review', report_type: ['spam', 'scam'], q: '  HeLLo ' });
   assert.equal(r.ok, true);
-  assert.deepEqual(r.value.status, ['open', 'reviewed']);
+  assert.deepEqual(r.value.status, ['pending', 'under_review']);
   assert.deepEqual(r.value.reportType, ['spam', 'scam']);
   assert.equal(r.value.q, 'hello');
   assert.equal(r.value.sort, 'created_at');
@@ -74,16 +74,16 @@ test('presentReport tolerates missing/malformed fields', () => {
   assert.equal(c.targetLabel, 'Free Money Meetup');
   assert.deepEqual(d.snapshot, {});
   assert.equal(d.reporters.length, 1); // falls back to the primary reporter
-  assert.equal(presentReport(null).status, 'open');
+  assert.equal(presentReport(null).status, 'pending');
 });
 
 test('filters combine (AND across fields, OR within a field)', () => {
   const reports = fixtures();
   const f = (q) => applyFilters(reports, parseQuery(q).value).map((r) => r.id).sort();
-  assert.deepEqual(f({ status: 'open' }), ['a', 'd']);
-  assert.deepEqual(f({ status: 'open,reviewed' }), ['a', 'b', 'd']);
-  assert.deepEqual(f({ status: 'open,reviewed', report_type: 'harassment' }), ['b']);
-  assert.deepEqual(f({ target_type: 'catchup', status: 'open' }), []);
+  assert.deepEqual(f({ status: 'pending' }), ['a', 'd']);
+  assert.deepEqual(f({ status: 'pending,under_review' }), ['a', 'b', 'd']);
+  assert.deepEqual(f({ status: 'pending,under_review', report_type: 'harassment' }), ['b']);
+  assert.deepEqual(f({ target_type: 'catchup', status: 'pending' }), []);
   assert.deepEqual(f({ from: ago(3 * D).slice(0, 10) }), ['a', 'b']);
 });
 
@@ -102,7 +102,7 @@ test('sortReports sorts by field/order with newest-first tiebreak', () => {
   assert.deepEqual(sortReports(reports, 'created_at', 'desc').map((r) => r.id), ['a', 'b', 'c']);
   assert.deepEqual(sortReports(reports, 'created_at', 'asc').map((r) => r.id), ['c', 'b', 'a']);
   assert.equal(sortReports(reports, 'reporters', 'desc')[0].id, 'c');
-  assert.deepEqual(sortReports(reports, 'status', 'asc').map((r) => r.status), ['open', 'reviewed', 'dismissed']);
+  assert.deepEqual(sortReports(reports, 'status', 'asc').map((r) => r.status), ['pending', 'under_review', 'resolved']);
 });
 
 test('paginate clamps page and reports totals', () => {
@@ -119,11 +119,11 @@ test('paginate clamps page and reports totals', () => {
 test('buildOverview aggregates counts and timeline', () => {
   const o = buildOverview(fixtures().filter((r) => r.id !== 'd'), NOW);
   assert.equal(o.kpis.total, 3);
-  assert.equal(o.kpis.open, 1);
+  assert.equal(o.kpis.pending, 1);
   assert.equal(o.kpis.last24h, 1);
   assert.equal(o.kpis.uniqueReporters, 3);
   assert.equal(o.kpis.repeatTargets, 1);
-  assert.equal(o.byStatus.find((x) => x.key === 'reviewed').count, 1);
+  assert.equal(o.byStatus.find((x) => x.key === 'under_review').count, 1);
   assert.equal(o.byReason.find((x) => x.key === 'scam').count, 1);
   assert.equal(o.timeline.length, 30);
   assert.equal(o.timeline.reduce((s, d) => s + d.count, 0), 3);

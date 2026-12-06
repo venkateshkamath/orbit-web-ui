@@ -9,7 +9,11 @@ import {
   signToken,
   verifyToken,
 } from './adminAuth.js';
-import { UPSTREAM_LIMIT, UpstreamError, fetchUpstreamReports } from './reportsClient.js';
+import { UPSTREAM_LIMIT, UpstreamError, changeReportStatus, fetchUpstreamReports } from './reportsClient.js';
+import {
+  OrbitError, bannedUsers, eventDelete, eventRestore, eventStatus, messageDelete, messageRestore, messageStatus,
+  userBan, userUnban,
+} from './orbitClient.js';
 import {
   applyFilters,
   buildOverview,
@@ -114,6 +118,71 @@ router.get('/reports/:id', requireAdmin, async (req, res) => {
     const status = err instanceof UpstreamError ? err.status : 502;
     return res.status(status).json({ error: err instanceof UpstreamError ? err.message : 'Failed to load report.' });
   }
+});
+
+// Change a report's status. The admin's name is recorded with the change.
+router.post('/reports/:id/status', requireAdmin, async (req, res) => {
+  const { status, note } = req.body || {};
+  try {
+    const report = await changeReportStatus(req.params.id, { status, note, admin: adminName() });
+    res.json({ report: presentReport(report) });
+  } catch (err) {
+    const known = err instanceof UpstreamError;
+    res.status(known ? err.status : 502).json({ error: known ? err.message : 'Failed to change the status.' });
+  }
+});
+
+// ─── Account bans ────────────────────────────────────────────
+
+async function forward(res, call) {
+  try {
+    res.json(await call());
+  } catch (err) {
+    const known = err instanceof OrbitError;
+    res.status(known ? err.status : 502).json({ error: known ? err.message : 'Ban request failed.' });
+  }
+}
+
+// Recorded in the moderation history. Taken from server configuration, never from the
+// browser. The dashboard has one shared login, so this does not tell people apart.
+const adminName = () => process.env.ADMIN_USER || 'admin';
+
+router.get('/bans', requireAdmin, (req, res) => forward(res, () => bannedUsers(req.query.page ?? 1)));
+
+router.get('/users/:id/ban', requireAdmin, (req, res) => forward(res, () => userBan(req.params.id)));
+
+router.post('/users/:id/ban', requireAdmin, (req, res) => {
+  const { type, reason, duration_hours } = req.body || {};
+  return forward(res, () => userBan(req.params.id, { type, reason, duration_hours, admin: adminName() }));
+});
+
+router.post('/users/:id/unban', requireAdmin, (req, res) => {
+  const { reason } = req.body || {};
+  return forward(res, () => userUnban(req.params.id, { reason, admin: adminName() }));
+});
+
+router.get('/messages/:id', requireAdmin, (req, res) => forward(res, () => messageStatus(req.params.id)));
+
+router.post('/messages/:id/delete', requireAdmin, (req, res) => {
+  const { reason } = req.body || {};
+  return forward(res, () => messageDelete(req.params.id, { reason, admin: adminName() }));
+});
+
+router.post('/messages/:id/restore', requireAdmin, (req, res) => {
+  const { reason } = req.body || {};
+  return forward(res, () => messageRestore(req.params.id, { reason, admin: adminName() }));
+});
+
+router.get('/events/:id', requireAdmin, (req, res) => forward(res, () => eventStatus(req.params.id)));
+
+router.post('/events/:id/delete', requireAdmin, (req, res) => {
+  const { reason } = req.body || {};
+  return forward(res, () => eventDelete(req.params.id, { reason, admin: adminName() }));
+});
+
+router.post('/events/:id/restore', requireAdmin, (req, res) => {
+  const { reason } = req.body || {};
+  return forward(res, () => eventRestore(req.params.id, { reason, admin: adminName() }));
 });
 
 export default router;

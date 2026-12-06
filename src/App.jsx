@@ -30,6 +30,7 @@ import DiscoverMap from './components/DiscoverMap';
 import EventShare from './components/EventShare';
 
 const Reports = lazy(() => import('./components/reports/Reports'));
+const BannedUsers = lazy(() => import('./components/reports/BannedUsers'));
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -92,6 +93,21 @@ export default function App() {
                 }
               >
                 <Reports />
+              </Suspense>
+            }
+          />
+          <Route
+            path='/orbit-admin/banned-users'
+            element={
+              <Suspense
+                fallback={
+                  <div className='dashboard-loading' role='status'>
+                    <div className='loader' />
+                    <p>Loading banned users…</p>
+                  </div>
+                }
+              >
+                <BannedUsers />
               </Suspense>
             }
           />

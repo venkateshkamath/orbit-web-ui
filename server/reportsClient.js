@@ -79,3 +79,43 @@ export async function fetchUpstreamReports(query = {}, { force = false } = {}) {
   inflight.set(key, promise);
   return promise;
 }
+
+const REPORT_ID = /^[a-f0-9]{64}$/;
+// Statuses whose message is written by the report service for the admin to read.
+const PASSED_THROUGH = [400, 404, 409];
+
+/** Move a report to another status. Returns the updated report as the service sent it. */
+export async function changeReportStatus(id, body) {
+  if (!isReportServiceConfigured()) {
+    throw new UpstreamError(500, 'Report service is not configured on the server.');
+  }
+  // The id becomes part of the upstream path, so nothing else is allowed through.
+  if (!REPORT_ID.test(id)) throw new UpstreamError(404, 'Report not found.');
+
+  const base = process.env.REPORT_API_URL.replace(/\/+$/, '');
+  let res;
+  let data;
+  try {
+    res = await fetch(`${base}/reports/${id}/status`, {
+      method: 'PATCH',
+      headers: {
+        'x-api-key': process.env.REPORT_API_KEY,
+        accept: 'application/json',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    data = await res.json().catch(() => null);
+  } catch (err) {
+    if (err?.name === 'TimeoutError') throw new UpstreamError(504, 'Report service timed out.');
+    throw new UpstreamError(502, 'Report service is unreachable.');
+  }
+
+  // The lists are cached for a few seconds; the next load must show the change.
+  clearReportsCache();
+  if (res.ok && data?.report) return data.report;
+  // Anything else must not reach the browser as a 401, which would sign the admin out.
+  if (PASSED_THROUGH.includes(res.status) && data?.error) throw new UpstreamError(res.status, data.error);
+  throw new UpstreamError(502, 'Report service rejected the request.');
+}

@@ -100,7 +100,8 @@ Local / alternate Node hosting still works via `npm run build && npm start`.
 | `ADMIN_SESSION_SECRET` | **Required for admin.** ≥32 random chars used to sign admin session tokens (e.g. `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`) |
 | `REPORT_API_URL` | Base URL of `orbit-report-core-api` (e.g. `http://localhost:8010`). Must be reachable from this server |
 | `REPORT_API_KEY` | Shared `x-api-key` for the report service. **Server-only** — never prefix with `VITE_` |
-| `ORBIT_API_URL` | Orbit backend base for public share OG (default `https://api.joinorbit.org`) |
+| `ORBIT_API_URL` | Orbit backend base for public share OG (default `https://api.joinorbit.org`). Account bans use it too and have no default |
+| `ADMIN_API_KEY` | Required for account bans. Same value (≥32 chars) as in the Orbit backend. **Server-only** |
 | `SITE_URL` | Canonical site origin for OG URLs (default `https://www.joinorbit.org`) |
 | `NODE_ENV` | Set to `production` |
 

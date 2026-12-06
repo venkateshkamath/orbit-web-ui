@@ -3,7 +3,7 @@ import { Skeleton } from './ReportsParts';
 
 const TILES = [
   { key: 'total', label: 'Total reports', icon: Flag, color: '#FF6B6B' },
-  { key: 'open', label: 'Open', icon: Clock, color: '#FFB347' },
+  { key: 'pending', label: 'Pending', icon: Clock, color: '#FFB347' },
   { key: 'last24h', label: 'Last 24h', icon: Zap, color: '#C4B5FD' },
   { key: 'uniqueReporters', label: 'Unique reporters', icon: Users, color: '#5EEAD4' },
   { key: 'repeatTargets', label: 'Repeat targets', icon: Repeat, color: '#818CF8' },
