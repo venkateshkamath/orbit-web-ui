@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import {
   BrowserRouter as Router,
   Routes,
@@ -20,7 +20,7 @@ import Waitlist from './components/Waitlist';
 import Footer from './components/Footer';
 import WaitlistModal from './components/WaitlistModal';
 import Dashboard from './components/Dashboard';
-import Login from './components/Login';
+import { AdminAuthProvider, RequireAdmin } from './auth/AdminAuth';
 import NotFound from './components/NotFound';
 import PrivacyPolicy from './components/PrivacyPolicy';
 import ChildSafety from './components/ChildSafety';
@@ -28,6 +28,9 @@ import Feedback from './components/Feedback';
 import FeedbackDetail from './components/FeedbackDetail';
 import DiscoverMap from './components/DiscoverMap';
 import EventShare from './components/EventShare';
+
+const Reports = lazy(() => import('./components/reports/Reports'));
+const BannedUsers = lazy(() => import('./components/reports/BannedUsers'));
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -66,25 +69,49 @@ function LandingPage({ onJoinWaitlist }) {
 
 export default function App() {
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
 
   const openModal = () => setIsModalOpen(true);
   const closeModal = () => setIsModalOpen(false);
 
   return (
+    <AdminAuthProvider>
     <Router>
       <Routes>
         <Route path='/' element={<LandingPage onJoinWaitlist={openModal} />} />
-        <Route
-          path='/orbit-admin'
-          element={
-            isAuthenticated ? (
-              <Dashboard />
-            ) : (
-              <Login onLogin={() => setIsAuthenticated(true)} />
-            )
-          }
-        />
+        {/* Admin area: guarded by a signed session (restored on refresh) */}
+        <Route element={<RequireAdmin />}>
+          <Route path='/orbit-admin' element={<Dashboard />} />
+          <Route
+            path='/orbit-admin/reports'
+            element={
+              <Suspense
+                fallback={
+                  <div className='dashboard-loading' role='status'>
+                    <div className='loader' />
+                    <p>Loading Reports…</p>
+                  </div>
+                }
+              >
+                <Reports />
+              </Suspense>
+            }
+          />
+          <Route
+            path='/orbit-admin/banned-users'
+            element={
+              <Suspense
+                fallback={
+                  <div className='dashboard-loading' role='status'>
+                    <div className='loader' />
+                    <p>Loading banned users…</p>
+                  </div>
+                }
+              >
+                <BannedUsers />
+              </Suspense>
+            }
+          />
+        </Route>
         {/* Redirect old dashboard link to admin */}
         <Route
           path='/dashboard'
@@ -100,5 +127,6 @@ export default function App() {
       </Routes>
       <WaitlistModal isOpen={isModalOpen} onClose={closeModal} />
     </Router>
+    </AdminAuthProvider>
   );
 }
