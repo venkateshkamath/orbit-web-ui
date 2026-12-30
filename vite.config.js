@@ -14,6 +14,10 @@ export default defineConfig({
         target: 'http://localhost:3001',
         changeOrigin: true,
       },
+      '/user': {
+        target: 'http://localhost:3001',
+        changeOrigin: true,
+      },
       '/.well-known': {
         target: 'http://localhost:3001',
         changeOrigin: true,
@@ -38,6 +42,9 @@ export default defineConfig({
             }
             if (id.includes('leaflet')) {
               return 'vendor-leaflet';
+            }
+            if (id.includes('recharts') || id.includes('d3-') || id.includes('victory-vendor')) {
+              return 'vendor-recharts';
             }
             return 'vendor';
           }

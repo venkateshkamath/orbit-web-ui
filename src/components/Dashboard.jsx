@@ -4,8 +4,10 @@ import {
   Users, MapPin, TrendingUp, Activity, RefreshCw, 
   Download, ChevronLeft, Calendar, Search, 
   Globe, MessageSquareText, Bug,
-  Lightbulb, Paintbrush, Zap, ShieldAlert, Image as ImageIcon, ExternalLink
+  Lightbulb, Paintbrush, Zap, ShieldAlert, Image as ImageIcon, ExternalLink,
+  Flag, LogOut, Ban
 } from 'lucide-react';
+import { useAdminAuth } from '../auth/adminAuthContext';
 import { 
   AreaChart, Area, XAxis, YAxis, 
   Tooltip, ResponsiveContainer, PieChart, Pie, Cell 
@@ -89,6 +91,7 @@ function FitBounds({ markers }) {
 }
 
 export default function Dashboard() {
+  const { logout } = useAdminAuth();
   const [activeTab, setActiveTab] = useState('waitlist'); // waitlist | feedback
   const [stats, setStats] = useState(null);
   const [feedbackStats, setFeedbackStats] = useState(null);
@@ -290,6 +293,10 @@ export default function Dashboard() {
             <Download size={18} />
             Export CSV
           </button>
+          <button type="button" className="btn-refresh" onClick={logout}>
+            <LogOut size={18} />
+            Sign out
+          </button>
         </div>
       </header>
 
@@ -312,6 +319,14 @@ export default function Dashboard() {
           Feedback
           <span className="dashboard-tab-count">{feedbackStats?.total || 0}</span>
         </button>
+        <Link to="/orbit-admin/reports" className="dashboard-tab">
+          <Flag size={16} />
+          Reports
+        </Link>
+        <Link to="/orbit-admin/banned-users" className="dashboard-tab">
+          <Ban size={16} />
+          Banned users
+        </Link>
       </nav>
 
       {activeTab === 'waitlist' ? (

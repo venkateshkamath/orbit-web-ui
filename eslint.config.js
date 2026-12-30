@@ -26,4 +26,9 @@ export default defineConfig([
       'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
     },
   },
+  {
+    // Node-only code (admin/reports BFF)
+    files: ['server/**/*.js'],
+    languageOptions: { globals: globals.node },
+  },
 ])

@@ -97,7 +97,11 @@ Local / alternate Node hosting still works via `npm run build && npm start`.
 | `SUPABASE_KEY` | Your Supabase anon/public key |
 | `ADMIN_USER` | Admin dashboard username |
 | `ADMIN_PASS` | Admin dashboard password |
-| `ORBIT_API_URL` | Orbit backend base for public share OG (default `https://api.joinorbit.org`) |
+| `ADMIN_SESSION_SECRET` | **Required for admin.** ≥32 random chars used to sign admin session tokens (e.g. `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`) |
+| `REPORT_API_URL` | Base URL of `orbit-report-core-api` (e.g. `http://localhost:8010`). Must be reachable from this server |
+| `REPORT_API_KEY` | Shared `x-api-key` for the report service. **Server-only** — never prefix with `VITE_` |
+| `ORBIT_API_URL` | Orbit backend base for public share OG (default `https://api.joinorbit.org`). Account bans use it too and have no default |
+| `ADMIN_API_KEY` | Required for account bans. Same value (≥32 chars) as in the Orbit backend. **Server-only** |
 | `SITE_URL` | Canonical site origin for OG URLs (default `https://www.joinorbit.org`) |
 | `NODE_ENV` | Set to `production` |
 
@@ -144,6 +148,20 @@ Access the admin dashboard at `/orbit-admin` (not linked from the main site for 
 - Interactive SVG world heatmap
 - Searchable signups table with join dates
 - Real-time system health metrics
+
+### Reports dashboard (`/orbit-admin/reports`)
+
+Admin view of user / catchup / message reports from the Orbit app: KPIs, trend & breakdown charts,
+rule-based insights, combinable filters (status, reason, target, date range, search), sortable +
+paginated table, and a detail drawer with snapshot, reporters and screenshots. Filters live in the URL.
+
+- **Security:** `POST /api/admin/login` issues an HMAC-signed 8h token; every `/api/admin/*` data route verifies it.
+  The browser never sees `REPORT_API_KEY` — `server/adminRoutes.js` proxies `GET /reports` server-side
+  (`server/reportsClient.js`). Login is rate-limited per IP (best-effort / per instance).
+- **Known limit:** the report service returns at most the latest 50 reports with no pagination or stats, so
+  filtering, sorting, paging and analytics are computed here over those 50 (the UI shows a notice when capped).
+  Server-side paging/stats in `orbit-report-core-api` would lift this.
+- **Tests:** `npm test` (Node built-in runner, `server/*.test.js`).
 
 ## 📁 Project Structure
 

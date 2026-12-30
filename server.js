@@ -18,6 +18,8 @@ import cron from 'node-cron';
 import compression from 'compression';
 
 import { fetchEventShare, renderEventShareHtml } from './eventSharePage.js';
+import { fetchProfileShare, renderProfileShareHtml } from './profileSharePage.js';
+import adminRoutes from './server/adminRoutes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -193,22 +195,9 @@ const sendWelcomeEmail = async (email) => {
   }
 };
 
-// ─── POST /api/admin/login ──────────────────────────────────
-app.post('/api/admin/login', (req, res) => {
-  const { username, password } = req.body;
-  const ADMIN_USER = process.env.ADMIN_USER;
-  const ADMIN_PASS = process.env.ADMIN_PASS;
-
-  if (!ADMIN_USER || !ADMIN_PASS) {
-    return res.status(500).json({ success: false, error: 'Admin credentials not configured on server' });
-  }
-
-  if (username === ADMIN_USER && password === ADMIN_PASS) {
-    res.json({ success: true, token: 'orbit_secure_session_token_' + Date.now() });
-  } else {
-    res.status(401).json({ success: false, error: 'Invalid credentials' });
-  }
-});
+// ─── /api/admin/login, /session, /reports* ──────────────────
+// Signed-session auth + reports proxy live in ./server/ (see adminRoutes.js).
+app.use('/api/admin', adminRoutes);
 
 // ─── POST /api/waitlist ─────────────────────────────────────
 app.post('/api/waitlist', async (req, res) => {
@@ -769,6 +758,22 @@ app.get('/event/:id', async (req, res) => {
 
   const meta = await fetchEventShare(eventId);
   const html = renderEventShareHtml({ eventId, meta });
+  res
+    .status(200)
+    .set('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600')
+    .type('html')
+    .send(html);
+});
+
+// ─── Profile share landing (OG for WhatsApp + App Links fallback) ─
+app.get('/user/:id', async (req, res) => {
+  const userId = String(req.params.id || '').trim();
+  if (!userId || userId.length > 128) {
+    return res.status(400).type('html').send('<!doctype html><title>ORBIT</title><p>Invalid profile link.</p>');
+  }
+
+  const meta = await fetchProfileShare(userId);
+  const html = renderProfileShareHtml({ userId, meta });
   res
     .status(200)
     .set('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600')
