@@ -5,7 +5,8 @@
       {
         "appID": "FHXCP4XJ54.org.orbit.app",
         "paths": [
-          "/event/*"
+          "/event/*",
+          "/user/*"
         ]
       }
     ]

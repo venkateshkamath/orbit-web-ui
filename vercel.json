@@ -5,6 +5,10 @@
       "destination": "/api/event-share?id=:id"
     },
     {
+      "source": "/user/:id",
+      "destination": "/api/profile-share?id=:id"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/index.js"
     },
