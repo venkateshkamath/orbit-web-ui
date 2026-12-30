@@ -28,6 +28,7 @@ import Feedback from './components/Feedback';
 import FeedbackDetail from './components/FeedbackDetail';
 import DiscoverMap from './components/DiscoverMap';
 import EventShare from './components/EventShare';
+import ProfileShare from './components/ProfileShare';
 
 const Reports = lazy(() => import('./components/reports/Reports'));
 const BannedUsers = lazy(() => import('./components/reports/BannedUsers'));
@@ -122,6 +123,7 @@ export default function App() {
         <Route path='/feedback' element={<Feedback />} />
         <Route path='/feedback/:id' element={<FeedbackDetail />} />
         <Route path='/event/:id' element={<EventShare />} />
+        <Route path='/user/:id' element={<ProfileShare />} />
         {/* Catch-all 404 Route */}
         <Route path='*' element={<NotFound />} />
       </Routes>

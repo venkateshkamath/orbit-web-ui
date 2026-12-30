@@ -18,6 +18,7 @@ import cron from 'node-cron';
 import compression from 'compression';
 
 import { fetchEventShare, renderEventShareHtml } from './eventSharePage.js';
+import { fetchProfileShare, renderProfileShareHtml } from './profileSharePage.js';
 import adminRoutes from './server/adminRoutes.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -757,6 +758,22 @@ app.get('/event/:id', async (req, res) => {
 
   const meta = await fetchEventShare(eventId);
   const html = renderEventShareHtml({ eventId, meta });
+  res
+    .status(200)
+    .set('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600')
+    .type('html')
+    .send(html);
+});
+
+// ─── Profile share landing (OG for WhatsApp + App Links fallback) ─
+app.get('/user/:id', async (req, res) => {
+  const userId = String(req.params.id || '').trim();
+  if (!userId || userId.length > 128) {
+    return res.status(400).type('html').send('<!doctype html><title>ORBIT</title><p>Invalid profile link.</p>');
+  }
+
+  const meta = await fetchProfileShare(userId);
+  const html = renderProfileShareHtml({ userId, meta });
   res
     .status(200)
     .set('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600')
