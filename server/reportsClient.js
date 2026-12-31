@@ -21,6 +21,7 @@ export function isReportServiceConfigured() {
 export function clearReportsCache() {
   cache.clear();
   inflight.clear();
+  inflight.clear();
 }
 
 async function request(query) {
