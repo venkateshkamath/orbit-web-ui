@@ -35,6 +35,7 @@ async function request(query) {
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
     const res = await fetch(url, {
+      cache: 'no-store',
       redirect: 'error',
       headers: { 'x-api-key': process.env.REPORT_READ_KEY, accept: 'application/json' },
       signal: controller.signal,
@@ -60,24 +61,30 @@ async function request(query) {
 
 /**
  * Fetch the latest reports (max 50). Optional exact-match upstream filters:
- * { status, target_type }. Results are cached for 10s and concurrent identical
- * requests share one upstream call.
+ * { status, target_type }. Reuse ordinary lists only within one signed session.
  */
-export async function fetchUpstreamReports(query = {}, { force = false } = {}) {
+export async function fetchUpstreamReports(query = {}, { force = false, sessionId } = {}) {
   if (!isReportServiceConfigured()) {
     throw new UpstreamError(500, 'Report service is not configured on the server.');
   }
-  const key = JSON.stringify([query.status || '', query.target_type || '', query.outstanding || '']);
+  if (!sessionId || query.outstanding) return request(query);
+  const key = JSON.stringify([sessionId, query.status || '', query.target_type || '']);
   const now = Date.now();
-
+  for (const [id, entry] of cache) {
+    if (now - entry.at >= CACHE_TTL_MS) cache.delete(id);
+  }
+  if (force) cache.delete(key);
   const hit = cache.get(key);
-  if (!force && !query.outstanding && hit && now - hit.at < CACHE_TTL_MS) return hit.value;
+  if (hit) return hit.value;
 
-  if (inflight.has(key)) return inflight.get(key);
+  if (!force && inflight.has(key)) return inflight.get(key);
 
   const promise = request(query)
     .then((value) => {
-      if (inflight.get(key) === promise) cache.set(key, { at: Date.now(), value });
+      if (inflight.get(key) === promise) {
+        if (cache.size >= 64) cache.delete(cache.keys().next().value);
+        cache.set(key, { at: Date.now(), value });
+      }
       return value;
     })
     .finally(() => { if (inflight.get(key) === promise) inflight.delete(key); });

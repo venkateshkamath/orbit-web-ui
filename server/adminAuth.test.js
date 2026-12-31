@@ -29,12 +29,11 @@ test('rejects tampered payload and signature', () => {
   const forged = Buffer.from(JSON.stringify({ sub: 'admin', exp: Date.now() + 1e9 })).toString('base64url');
   assert.equal(verifyToken(`${forged}.${sig}`, { secret: SECRET }), null);
   const tamperedSig = Buffer.from(sig, 'base64url');
-tamperedSig[0] ^= 0x01;
-
-assert.equal(
-  verifyToken(`${payload}.${tamperedSig.toString('base64url')}`, { secret: SECRET }),
-  null
-);
+  tamperedSig[0] ^= 0x01;
+  assert.equal(
+    verifyToken(`${payload}.${tamperedSig.toString('base64url')}`, { secret: SECRET }),
+    null
+  );
 });
 
 test('rejects wrong secret, garbage and non-strings', () => {

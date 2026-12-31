@@ -77,6 +77,19 @@ async function request(path, expectedStatus, token, body) {
 
 const login = () => request('/login', 200, null, credentials);
 
+test('distinct logins cannot share cached reports or retain access after an admin change', async () => {
+  const a = await login();
+  const b = await login();
+  assert.notEqual(a.token, b.token);
+  await request('/reports', 200, a.token);
+  await request('/reports', 200, b.token);
+  assert.equal(calls.length, 2);
+  process.env.ADMIN_USER = 'another-admin';
+  await request('/session', 401, a.token);
+  await request('/reports', 401, b.token);
+  assert.equal(calls.length, 2);
+});
+
 test('login and session default to read-only, and authenticated reads share the reports cache', async () => {
   await request('/login', 401, null, { ...credentials, password: 'wrong' });
   for (const path of ['/session', '/reports', '/reports/overview', `/reports/${reportId}`]) {
@@ -86,9 +99,12 @@ test('login and session default to read-only, and authenticated reads share the 
   const { token, capabilities } = await login();
   assert.deepEqual(capabilities, readOnly);
   assert.deepEqual((await request('/session', 200, token)).capabilities, readOnly);
-  const list = await request('/reports?q=synthetic&report_type=spam', 200, token);
+  const list = await request('/reports?q=reporter&report_type=spam', 200, token);
   assert.equal(list.upstreamLimit, 50);
-  assert.equal(list.items[0].targetLabel, report.target_label);
+  assert.equal(list.items[0].targetLabel, targetId);
+  assert.ok(!JSON.stringify(list).includes(report.target_label));
+  const hidden = await request('/reports?q=synthetic', 200, token);
+  assert.equal(hidden.items.length, 0);
   assert.equal(list.items[0].reporters[0].screenshot, undefined);
   const overview = await request('/reports/overview', 200, token);
   assert.equal(overview.kpis.pending, 1);
@@ -96,7 +112,8 @@ test('login and session default to read-only, and authenticated reads share the 
   assert.equal(list.items[0].snapshot, undefined);
   assert.equal(list.unresolvedCount, 65);
   assert.equal(detail.report.revision, 1);
-  assert.deepEqual(detail.report.snapshot, report.snapshot);
+  assert.equal(detail.report.snapshot.content, undefined);
+  assert.ok(!JSON.stringify(detail).includes('Synthetic message'));
   await request('/reports/missing', 404, token);
   assert.equal(calls.length, 2);
   assert.equal(calls[0].url, 'https://reports.test/reports');

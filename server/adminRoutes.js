@@ -2,12 +2,10 @@ import { Router } from 'express';
 import {
   SESSION_TTL_MS,
   createRateLimiter,
-  extractBearer,
   isAuthConfigured,
   requireAdmin,
   safeEqual,
   signToken,
-  verifyToken,
 } from './adminAuth.js';
 import { UPSTREAM_LIMIT, UpstreamError, changeReportStatus, fetchEvidence, fetchReportDetail, fetchUpstreamReports } from './reportsClient.js';
 import {
@@ -62,8 +60,8 @@ router.post('/login', (req, res) => {
 
   const { username, password } = req.body || {};
   // Evaluate both comparisons so timing does not reveal which field was wrong.
-  const userOk = safeEqual(username, ADMIN_USER);
-  const passOk = safeEqual(password, ADMIN_PASS);
+  const userOk = typeof username === 'string' && safeEqual(username, ADMIN_USER);
+  const passOk = typeof password === 'string' && safeEqual(password, ADMIN_PASS);
   if (!(userOk && passOk)) {
     return res.status(401).json({ success: false, error: 'Invalid credentials' });
   }
@@ -73,10 +71,8 @@ router.post('/login', (req, res) => {
   return res.json({ success: true, token, expiresAt, capabilities: capabilities() });
 });
 
-router.get('/session', (req, res) => {
-  const session = isAuthConfigured() ? verifyToken(extractBearer(req)) : null;
-  if (!session) return res.status(401).json({ error: 'Unauthorized.' });
-  return res.json({ ok: true, expiresAt: session.exp, capabilities: capabilities() });
+router.get('/session', requireAdmin, (req, res) => {
+  return res.json({ ok: true, expiresAt: req.admin.exp, capabilities: capabilities() });
 });
 
 // ─── Reports ─────────────────────────────────────────────────
@@ -94,7 +90,7 @@ async function loadReports(req, res) {
       outstanding: req.query.outstanding === 'true' ? 'true' : '',
       status: f.status.length === 1 ? f.status[0] : '',
       target_type: f.targetType.length === 1 ? f.targetType[0] : '',
-    }, { force: req.query.fresh === 'true' });
+    }, { force: req.query.fresh === 'true', sessionId: req.admin.sid });
     const all = upstream.results.map((row) => {
       const summary = presentReport(row);
       delete summary.snapshot;

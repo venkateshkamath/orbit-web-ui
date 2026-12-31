@@ -173,7 +173,9 @@ Use separate synthetic data and credentials for development and preview. Keep al
   a single status and a single target type when selected. It applies other filters, search, sorting,
   pagination and statistics to that window. The unresolved queue advances oldest first as reports close.
   The detail drawer fetches its own authenticated report. Screenshots require a fresh authorized request.
-  Identical requests share a 10-second cache per instance. Visible tabs refresh every 60 seconds.
+  Ordinary lists share a 10-second cache only within the same signed session. Manual refresh bypasses cached and pending results. Visible tabs refresh every 60 seconds.
+  Sign in again after the upgrade. Legacy sessions lack the new session identifier. Manual email exports require a current admin session and an explicit EXPORT_EMAIL.
+  Message reports show metadata, reporter statements and private evidence. Chat bodies and chat attachments are excluded, including in older snapshots.
 - **Local checks** — Run `npm ci`, `npm test` and `npm run build`. The route tests use a loopback
   server and synthetic responses. They need no live API keys or database access.
 

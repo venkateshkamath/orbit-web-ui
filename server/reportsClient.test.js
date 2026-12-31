@@ -71,10 +71,23 @@ test('the next report list is loaded again after a change', async () => {
     loads += 1;
     return new Response('{"results":[]}', { status: 200 });
   };
-  await fetchUpstreamReports({ status: 'x1' });
-  await fetchUpstreamReports({ status: 'x1' });
+  const session = { sessionId: 'fixture' };
+  await fetchUpstreamReports({ status: 'x1' }, session);
+  await fetchUpstreamReports({ status: 'x1' }, session);
   assert.equal(loads, 1); // cached
   await changeReportStatus(ID, { status: 'resolved', admin: 'ops' });
-  await fetchUpstreamReports({ status: 'x1' });
+  await fetchUpstreamReports({ status: 'x1' }, session);
   assert.equal(loads, 2);
+});
+
+test('an older in-flight result cannot replace a forced refresh', async () => {
+  let finish;
+  global.fetch = () => new Promise(resolve => { finish = resolve; });
+  const session = { sessionId: 'refresh' };
+  const old = fetchUpstreamReports({}, session);
+  global.fetch = reply(200, { results: [{ id: 'fresh' }] });
+  await fetchUpstreamReports({}, { ...session, force: true });
+  finish(Response.json({ results: [{ id: 'old' }] }));
+  await old;
+  assert.equal((await fetchUpstreamReports({}, session)).results[0].id, 'fresh');
 });

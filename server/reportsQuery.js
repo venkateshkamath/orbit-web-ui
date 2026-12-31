@@ -1,6 +1,8 @@
 // Pure helpers: validate query params, normalise, filter, sort, paginate and aggregate reports.
 // The report service snapshot is an unvalidated Mixed field, so everything here reads defensively.
 
+import { messageMetadata } from './messageMetadata.js';
+
 export const STATUSES = ['pending', 'under_review', 'resolved', 'action_taken'];
 export const TARGET_TYPES = ['user', 'catchup', 'message'];
 export const REPORT_TYPES = ['spam', 'harassment', 'inappropriate', 'scam', 'other'];
@@ -94,7 +96,7 @@ function labelFor(targetType, targetId, snapshot) {
   const s = obj(snapshot);
   if (targetType === 'user') return str(s.display_name) || (s.username ? `@${s.username}` : '') || targetId;
   if (targetType === 'catchup') return str(s.event_name) || targetId;
-  if (targetType === 'message') return s.content ? truncate(str(s.content), 80) : s.image ? '[image message]' : targetId;
+  if (targetType === 'message') return targetId;
   return targetId;
 }
 
@@ -120,7 +122,7 @@ export function presentReport(raw) {
 
   const targetType = str(r.target_type);
   const targetId = str(r.target_id);
-  const snapshot = obj(r.snapshot);
+  const snapshot = targetType === 'message' ? messageMetadata(r.snapshot) : obj(r.snapshot);
 
   return {
     id: str(r.id),
@@ -132,7 +134,7 @@ export function presentReport(raw) {
     }),
     targetType,
     targetId,
-    targetLabel: str(r.target_label) || labelFor(targetType, targetId, snapshot),
+    targetLabel: targetType === 'message' ? targetId : str(r.target_label) || labelFor(targetType, targetId, snapshot),
     reportType: str(r.report_type),
     description: str(r.description),
     screenshot: r.screenshot ? str(r.screenshot) : null,
@@ -152,7 +154,7 @@ const collectSnapshotText = (snapshot) => {
   const sender = obj(s.sender);
   const host = obj(s.host);
   return [
-    s.username, s.display_name, s.bio, s.city, s.event_name, s.content,
+    s.username, s.display_name, s.bio, s.city, s.event_name,
     details.description, details.location_name, details.city,
     sender.username, sender.display_name, host.username,
   ];

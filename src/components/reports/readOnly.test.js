@@ -36,7 +36,8 @@ function render(child, capabilities = {}) {
 
 test('the read-only drawer shows status, evidence and activity without mounting action panels', () => {
   const html = render(createElement(ReportDetailDrawer, { report }));
-  for (const text of ['Demo message', 'Demo reporter', 'View screenshot', 'Pending', 'rp-tab-activity']) {
+  assert.doesNotMatch(html, /Demo message/);
+  for (const text of ['Message text and chat attachments are private', 'Demo reporter', 'View screenshot', 'Pending', 'rp-tab-activity']) {
     assert.ok(html.includes(text), text);
   }
   assert.doesNotMatch(html, /rp-tab-actions|rp-panel-actions|Start review|Loading the account/);
