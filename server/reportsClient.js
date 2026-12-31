@@ -15,11 +15,12 @@ export class UpstreamError extends Error {
 }
 
 export function isReportServiceConfigured() {
-  return Boolean(process.env.REPORT_API_URL && process.env.REPORT_API_KEY);
+  return Boolean(process.env.REPORT_API_URL && process.env.REPORT_READ_KEY);
 }
 
 export function clearReportsCache() {
   cache.clear();
+  inflight.clear();
   inflight.clear();
 }
 
@@ -34,7 +35,8 @@ async function request(query) {
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
     const res = await fetch(url, {
-      headers: { 'x-api-key': process.env.REPORT_API_KEY, accept: 'application/json' },
+      redirect: 'error',
+      headers: { 'x-api-key': process.env.REPORT_READ_KEY, accept: 'application/json' },
       signal: controller.signal,
     });
     if (!res.ok) {
@@ -42,8 +44,11 @@ async function request(query) {
       throw new UpstreamError(502, 'Report service rejected the request.');
     }
     const body = await res.json();
-    const results = Array.isArray(body?.results) ? body.results : [];
-    return { results, capped: results.length >= UPSTREAM_LIMIT, fetchedAt: Date.now() };
+    if (!Array.isArray(body?.results)) {
+      throw new UpstreamError(502, 'Invalid response from the report service.');
+    }
+    const results = body.results.slice(0, UPSTREAM_LIMIT);
+    return { results, unresolvedCount: body.unresolvedCount, oldestUnresolvedAt: body.oldestUnresolvedAt, capped: results.length >= UPSTREAM_LIMIT, fetchedAt: Date.now() };
   } catch (err) {
     if (err instanceof UpstreamError) throw err;
     if (err?.name === 'AbortError') throw new UpstreamError(504, 'Report service timed out.');
@@ -62,20 +67,20 @@ export async function fetchUpstreamReports(query = {}, { force = false } = {}) {
   if (!isReportServiceConfigured()) {
     throw new UpstreamError(500, 'Report service is not configured on the server.');
   }
-  const key = JSON.stringify([query.status || '', query.target_type || '']);
+  const key = JSON.stringify([query.status || '', query.target_type || '', query.outstanding || '']);
   const now = Date.now();
 
   const hit = cache.get(key);
-  if (!force && hit && now - hit.at < CACHE_TTL_MS) return hit.value;
+  if (!force && !query.outstanding && hit && now - hit.at < CACHE_TTL_MS) return hit.value;
 
   if (inflight.has(key)) return inflight.get(key);
 
   const promise = request(query)
     .then((value) => {
-      cache.set(key, { at: Date.now(), value });
+      if (inflight.get(key) === promise) cache.set(key, { at: Date.now(), value });
       return value;
     })
-    .finally(() => inflight.delete(key));
+    .finally(() => { if (inflight.get(key) === promise) inflight.delete(key); });
   inflight.set(key, promise);
   return promise;
 }
@@ -84,8 +89,30 @@ const REPORT_ID = /^[a-f0-9]{64}$/;
 // Statuses whose message is written by the report service for the admin to read.
 const PASSED_THROUGH = [400, 404, 409];
 
-/** Move a report to another status. Returns the updated report as the service sent it. */
-export async function changeReportStatus(id, body) {
+export async function fetchEvidence(id, token) {
+  if (!REPORT_ID.test(id) || !REPORT_ID.test(token)) throw new UpstreamError(404, 'Evidence not found.');
+  if (!isReportServiceConfigured()) throw new UpstreamError(503, 'Evidence unavailable.');
+  const base = process.env.REPORT_API_URL.replace(/\/+$/, '');
+  const res = await fetch(base + '/reports/' + id + '/evidence/' + token, {
+    headers: { 'x-api-key': process.env.REPORT_READ_KEY },
+    cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!res.ok) throw new UpstreamError(res.status === 404 ? 404 : 502, 'Evidence unavailable.');
+  const { jpeg } = await res.json();
+  if (typeof jpeg !== 'string' || jpeg.length > 2796204 || !jpeg.startsWith('/9j')) {
+    throw new UpstreamError(502, 'Invalid JPEG response.');
+  }
+  return jpeg;
+}
+
+export const fetchReportDetail = id => singleReport(id);
+export const changeReportStatus = (id, body) => singleReport(id, body);
+
+async function singleReport(id, body) {
+  const credential = body ? process.env.REPORT_STATUS_KEY : process.env.REPORT_READ_KEY;
+  if (!credential || (body && credential === process.env.REPORT_READ_KEY)) {
+    throw new UpstreamError(500, 'Missing or duplicate report credential.');
+  }
   if (!isReportServiceConfigured()) {
     throw new UpstreamError(500, 'Report service is not configured on the server.');
   }
@@ -96,10 +123,12 @@ export async function changeReportStatus(id, body) {
   let res;
   let data;
   try {
-    res = await fetch(`${base}/reports/${id}/status`, {
-      method: 'PATCH',
+    res = await fetch(base + '/reports/' + id + (body ? '/status' : ''), {
+      method: body ? 'PATCH' : 'GET',
+      cache: 'no-store',
+      redirect: 'error',
       headers: {
-        'x-api-key': process.env.REPORT_API_KEY,
+        'x-api-key': credential,
         accept: 'application/json',
         'content-type': 'application/json',
       },
@@ -113,7 +142,7 @@ export async function changeReportStatus(id, body) {
   }
 
   // The lists are cached for a few seconds; the next load must show the change.
-  clearReportsCache();
+  if (body) clearReportsCache();
   if (res.ok && data?.report) return data.report;
   // Anything else must not reach the browser as a 401, which would sign the admin out.
   if (PASSED_THROUGH.includes(res.status) && data?.error) throw new UpstreamError(res.status, data.error);

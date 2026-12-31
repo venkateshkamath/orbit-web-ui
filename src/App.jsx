@@ -20,7 +20,7 @@ import Waitlist from './components/Waitlist';
 import Footer from './components/Footer';
 import WaitlistModal from './components/WaitlistModal';
 import Dashboard from './components/Dashboard';
-import { AdminAuthProvider, RequireAdmin } from './auth/AdminAuth';
+import { AdminAuthProvider, RequireAdmin, RequireModeration } from './auth/AdminAuth';
 import NotFound from './components/NotFound';
 import PrivacyPolicy from './components/PrivacyPolicy';
 import ChildSafety from './components/ChildSafety';
@@ -108,7 +108,9 @@ export default function App() {
                   </div>
                 }
               >
-                <BannedUsers />
+                <RequireModeration>
+                  <BannedUsers />
+                </RequireModeration>
               </Suspense>
             }
           />

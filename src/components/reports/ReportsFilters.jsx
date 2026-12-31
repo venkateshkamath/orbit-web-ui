@@ -30,7 +30,7 @@ function SearchBox({ value, onCommit }) {
         type="search"
         value={text}
         maxLength={100}
-        placeholder="Search target, reporter, description…"
+        placeholder="Search target or reporter…"
         onChange={(e) => setText(e.target.value)}
       />
       {text && (

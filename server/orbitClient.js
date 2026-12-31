@@ -23,6 +23,8 @@ async function request(path, body) {
   let data;
   try {
     res = await fetch(`${base}/api/internal/admin${path}`, {
+      redirect: 'error',
+      cache: 'no-store',
       method: body ? 'POST' : 'GET',
       headers: {
         'x-admin-api-key': key,
