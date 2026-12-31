@@ -78,8 +78,11 @@ export const verifySession = (signal) => adminFetch('/api/admin/session', { sign
 export const getReports = (params, signal) => adminFetch('/api/admin/reports', { params, signal });
 export const getReportsOverview = (params, signal) =>
   adminFetch('/api/admin/reports/overview', { params, signal });
-export const updateReportStatus = (reportId, status, note) =>
-  adminFetch(`/api/admin/reports/${encodeURIComponent(reportId)}/status`, { body: { status, note } });
+export const getEvidence = (id, token, signal) =>
+  adminFetch('/api/admin/reports/' + encodeURIComponent(id) + '/evidence/' + encodeURIComponent(token), { signal });
+export const getReport = (id, signal) => adminFetch('/api/admin/reports/' + encodeURIComponent(id), { signal });
+export const updateReportStatus = (reportId, status, note, expectedRevision) =>
+  adminFetch(`/api/admin/reports/${encodeURIComponent(reportId)}/status`, { body: { status, note, expectedRevision } });
 export const getUserBan = (userId, signal) =>
   adminFetch(`/api/admin/users/${encodeURIComponent(userId)}/ban`, { signal });
 export const banUser = (userId, ban) =>

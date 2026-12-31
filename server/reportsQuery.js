@@ -124,6 +124,7 @@ export function presentReport(raw) {
 
   return {
     id: str(r.id),
+    revision: r.revision,
     status: str(r.status) || 'pending',
     statusHistory: (Array.isArray(r.status_history) ? r.status_history : []).map((x) => {
       const e = obj(x);
@@ -131,14 +132,14 @@ export function presentReport(raw) {
     }),
     targetType,
     targetId,
-    targetLabel: labelFor(targetType, targetId, snapshot),
+    targetLabel: str(r.target_label) || labelFor(targetType, targetId, snapshot),
     reportType: str(r.report_type),
     description: str(r.description),
     screenshot: r.screenshot ? str(r.screenshot) : null,
     createdAt: str(r.created_at),
     reporters,
-    reporterCount: new Set(reporters.map((x) => x.id || x.name)).size,
-    hasEvidence: reporters.some((x) => x.screenshot),
+    reporterCount: Number.isSafeInteger(r.reporter_count) ? r.reporter_count : new Set(reporters.map((x) => x.id || x.name)).size,
+    hasEvidence: r.has_evidence === true || reporters.some((x) => x.screenshot),
     snapshot,
   };
 }
@@ -302,7 +303,7 @@ export function buildInsights(reports, now = Date.now()) {
       id: 'repeat-targets',
       severity: worst.reporters >= 5 ? 'critical' : 'warning',
       title: `${repeat.length} target${repeat.length > 1 ? 's' : ''} reported by multiple people`,
-      detail: `${worst.targetType} “${truncate(worst.label, 40)}” was reported by ${worst.reporters} different users. Multiple independent reports usually mean a real problem — prioritise review.`,
+      detail: `${worst.targetType} “${truncate(worst.label, 40)}” was reported by ${worst.reporters} different users. Check for coordinated reporting and review the evidence before acting.`,
     });
   }
 

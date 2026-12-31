@@ -91,7 +91,7 @@ function FitBounds({ markers }) {
 }
 
 export default function Dashboard() {
-  const { logout } = useAdminAuth();
+  const { logout, capabilities } = useAdminAuth();
   const [activeTab, setActiveTab] = useState('waitlist'); // waitlist | feedback
   const [stats, setStats] = useState(null);
   const [feedbackStats, setFeedbackStats] = useState(null);
@@ -323,10 +323,12 @@ export default function Dashboard() {
           <Flag size={16} />
           Reports
         </Link>
-        <Link to="/orbit-admin/banned-users" className="dashboard-tab">
-          <Ban size={16} />
-          Banned users
-        </Link>
+        {capabilities.moderation && (
+          <Link to="/orbit-admin/banned-users" className="dashboard-tab">
+            <Ban size={16} />
+            Banned users
+          </Link>
+        )}
       </nav>
 
       {activeTab === 'waitlist' ? (
@@ -413,7 +415,7 @@ export default function Dashboard() {
                   attribution='&copy; <a href="https://carto.com/">CARTO</a>'
                 />
                 <FitBounds markers={geoMarkers} />
-                {geoMarkers.map((marker, i) => {
+                {geoMarkers.map((marker) => {
                   const radius = Math.max(6, Math.min(marker.count * 4, 25));
                   return (
                     <CircleMarker

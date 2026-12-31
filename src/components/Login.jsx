@@ -24,11 +24,11 @@ export default function Login({ onLogin }) {
       
       if (data.success) {
         localStorage.setItem('orbit_token', data.token);
-        onLogin();
+        onLogin(data);
       } else {
         setError(data.error || 'Access denied.');
       }
-    } catch (err) {
+    } catch {
       setError('Connection failed. Is the server running?');
     } finally {
       setLoading(false);

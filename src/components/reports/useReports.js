@@ -16,19 +16,19 @@ const int = (v, fallback) => {
  * while the next one loads; `loading` is derived (no setState inside the effect body).
  */
 function useRequest(fetcher, key, tick) {
-  const requestId = `${tick}|${key}`;
+  const requestId = tick.number + '|' + key;
   const [state, setState] = useState({ id: null, data: null, error: null });
 
   useEffect(() => {
     const controller = new AbortController();
-    fetcher(JSON.parse(key), controller.signal)
+    fetcher({ ...JSON.parse(key), fresh: tick.force || undefined }, controller.signal)
       .then((data) => setState({ id: requestId, data, error: null }))
       .catch((error) => {
         if (error?.name === 'AbortError') return;
         setState((s) => ({ id: requestId, data: s.data, error }));
       });
     return () => controller.abort();
-  }, [fetcher, key, requestId]);
+  }, [fetcher, key, requestId, tick.force]);
 
   return { data: state.data, error: state.error, loading: state.id !== requestId };
 }
@@ -39,6 +39,7 @@ export function useReports() {
 
   const filters = useMemo(
     () => ({
+      outstanding: searchParams.get('outstanding') === 'true',
       q: searchParams.get('q') || '',
       status: splitList(searchParams.get('status')),
       targetType: splitList(searchParams.get('target_type')),
@@ -56,6 +57,7 @@ export function useReports() {
   // Params that change what is *in* the result set (overview ignores sort/paging).
   const filterQuery = useMemo(
     () => ({
+      outstanding: filters.outstanding || undefined,
       q: filters.q,
       status: filters.status,
       target_type: filters.targetType,
@@ -74,14 +76,14 @@ export function useReports() {
     pageSize: filters.pageSize,
   });
 
-  const [refreshTick, setRefreshTick] = useState(0);
+  const [refreshTick, setRefreshTick] = useState({ number: 0, force: false });
   const list = useRequest(getReports, listKey, refreshTick);
   const overview = useRequest(getReportsOverview, filterKey, refreshTick);
 
   // Silent background refresh while the tab is visible.
   useEffect(() => {
     const id = setInterval(() => {
-      if (!document.hidden) setRefreshTick((t) => t + 1);
+      if (!document.hidden) setRefreshTick((t) => ({ number: t.number + 1, force: false }));
     }, POLL_MS);
     return () => clearInterval(id);
   }, []);
@@ -96,6 +98,8 @@ export function useReports() {
             if (empty || value === fallback) next.delete(key);
             else next.set(key, Array.isArray(value) ? value.join(',') : String(value));
           };
+          if ('outstanding' in patch) set('outstanding', patch.outstanding || undefined);
+          if ('status' in patch && patch.status.some(s => !['pending', 'under_review'].includes(s))) next.delete('outstanding');
           if ('q' in patch) set('q', patch.q);
           if ('status' in patch) set('status', patch.status);
           if ('targetType' in patch) set('target_type', patch.targetType);
@@ -125,6 +129,7 @@ export function useReports() {
   }, [setSearchParams]);
 
   const activeFilterCount =
+    (filters.outstanding ? 1 : 0) +
     (filters.q ? 1 : 0) +
     filters.status.length +
     filters.targetType.length +
@@ -132,7 +137,7 @@ export function useReports() {
     (filters.from ? 1 : 0) +
     (filters.to ? 1 : 0);
 
-  const refresh = useCallback(() => setRefreshTick((t) => t + 1), []);
+  const refresh = useCallback(() => setRefreshTick((t) => ({ number: t.number + 1, force: true })), []);
 
   return {
     filters,

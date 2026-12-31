@@ -1,8 +1,8 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Ban, ChevronLeft, Download, Flag, Info, LayoutDashboard, LogOut, RefreshCw } from 'lucide-react';
+import { Ban, ChevronLeft, Flag, Info, LayoutDashboard, LogOut, RefreshCw } from 'lucide-react';
 import { useAdminAuth } from '../../auth/adminAuthContext';
-import { getReports } from '../../services/adminApi';
+import { getReport } from '../../services/adminApi';
 import ReportsFilters from './ReportsFilters';
 import ReportsKpis from './ReportsKpis';
 import ReportsCharts from './ReportsCharts';
@@ -10,76 +10,61 @@ import ReportsInsights from './ReportsInsights';
 import ReportsTable from './ReportsTable';
 import ReportDetailDrawer from './ReportDetailDrawer';
 import { ErrorState } from './ReportsParts';
-import { csvCell, formatDateTime, metaOf, REASON_META, STATUS_META, TARGET_META } from './reportMeta';
+import { formatDateTime } from './reportMeta';
 import { useReports } from './useReports';
 import '../Dashboard.css'; // shared admin shell (header, tabs, buttons)
 import './Reports.css';
 
-function downloadCsv(rows) {
-  const header = ['Report ID', 'Target type', 'Target', 'Target ID', 'Reason', 'Status', 'Reporters', 'Reported at', 'Description'];
-  const lines = rows.map((r) => [
-    r.id,
-    metaOf(TARGET_META, r.targetType).label,
-    r.targetLabel,
-    r.targetId,
-    metaOf(REASON_META, r.reportType).label,
-    metaOf(STATUS_META, r.status).label,
-    r.reporterCount,
-    r.createdAt,
-    r.reporters.map((p) => p.description).filter(Boolean).join(' | '),
-  ]);
-  const csv = [header, ...lines].map((line) => line.map(csvCell).join(',')).join('\r\n');
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `orbit-reports-${new Date().toISOString().slice(0, 10)}.csv`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-}
-
 export default function Reports() {
-  const { logout } = useAdminAuth();
+  const { logout, capabilities } = useAdminAuth();
+  const readOnly = !capabilities.reportStatusUpdates && !capabilities.moderation;
   const {
-    filters, filterQuery, activeFilterCount, updateFilters, clearFilters,
+    filters, activeFilterCount, updateFilters, clearFilters,
     list, overview, refresh, refreshing,
   } = useReports();
   const [selected, setSelected] = useState(null);
-  const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState('');
+  const [detailError, setDetailError] = useState('');
+  const [loadingId, setLoadingId] = useState(null);
+  const pending = useRef(null);
+  useEffect(() => () => pending.current?.abort(), []);
 
-  const closeDrawer = useCallback(() => setSelected(null), []);
-  // `report` is the updated report, or null when someone else changed it first.
+  const closeDrawer = useCallback(() => {
+    pending.current?.abort();
+    setSelected(null);
+    setLoadingId(null);
+  }, []);
+  const openDetail = useCallback(async ({ id }) => {
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    setDetailError('');
+    setLoadingId(id);
+    try {
+      const { report } = await getReport(id, controller.signal);
+      if (!controller.signal.aborted) setSelected(report);
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        setSelected(null);
+        setDetailError(err.message || 'Unable to load report.');
+      }
+    } finally {
+      if (!controller.signal.aborted) setLoadingId(null);
+    }
+  }, []);
   const onStatusChanged = useCallback((report) => {
-    if (report) setSelected(report);
+    // Never advance an open form's revision from a background list refresh.
+    if (report) setSelected(current => current?.id === report.id ? { ...current, status: report.status, revision: report.revision, statusHistory: report.statusHistory } : current);
+    else if (selected) void openDetail(selected);
     refresh();
-  }, [refresh]);
+  }, [refresh, selected, openDetail]);
 
   const onSort = (key) => {
     const sameKey = filters.sort === key;
     updateFilters({ sort: key, order: sameKey && filters.order === 'desc' ? 'asc' : 'desc' });
   };
 
-  const exportCsv = async () => {
-    setExporting(true);
-    setExportError('');
-    try {
-      // The report service returns at most 50 reports, so one request covers everything.
-      const all = await getReports({ ...filterQuery, sort: filters.sort, order: filters.order, page: 1, pageSize: 50 });
-      downloadCsv(all.items);
-    } catch (err) {
-      if (err?.status !== 401) setExportError(err?.message || 'Export failed.');
-    } finally {
-      setExporting(false);
-    }
-  };
-
   const data = list.data;
-  // The open report follows the list when it reloads, so another admin's change shows up here.
-  // History only ever grows, so the copy with more entries is the newer one.
-  const listed = data?.items.find((r) => r.id === selected?.id);
-  const open = listed && listed.statusHistory.length > selected.statusHistory.length ? listed : selected;
+  const open = selected;
   // Previous/next walk the reports on the current page of the table, in the order shown. If the
   // open report has dropped out of the list (a filter no longer matches it), there is no place to
   // step from, so the buttons are left out.
@@ -88,10 +73,10 @@ export default function Reports() {
   const nav = position < 0 ? null : {
     index: position,
     total: items.length,
-    onPrev: position > 0 ? () => setSelected(items[position - 1]) : null,
-    onNext: position < items.length - 1 ? () => setSelected(items[position + 1]) : null,
+    onPrev: position > 0 ? () => openDetail(items[position - 1]) : null,
+    onNext: position < items.length - 1 ? () => openDetail(items[position + 1]) : null,
   };
-  const capped = data?.capped || overview.data?.capped;
+  const limit = data?.upstreamLimit ?? overview.data?.upstreamLimit;
   const fatal = list.error && !data;
 
   return (
@@ -105,7 +90,7 @@ export default function Reports() {
           <div className="title-group">
             <h1>Reports</h1>
             <p>
-              User, event and message reports from the Orbit app
+              {readOnly && 'Read-only · '}User, event and message reports from the Orbit app
               {data?.fetchedAt && <span className="rp-muted"> · updated {formatDateTime(data.fetchedAt)}</span>}
             </p>
           </div>
@@ -114,10 +99,6 @@ export default function Reports() {
           <button type="button" className={`btn-refresh ${refreshing ? 'spinning' : ''}`} onClick={refresh} disabled={refreshing}>
             <RefreshCw size={18} />
             {refreshing ? 'Syncing…' : 'Refresh'}
-          </button>
-          <button type="button" className="btn-export" onClick={exportCsv} disabled={exporting || !data?.total}>
-            <Download size={18} />
-            {exporting ? 'Exporting…' : 'Export CSV'}
           </button>
           <button type="button" className="btn-refresh" onClick={logout} aria-label="Sign out">
             <LogOut size={18} />
@@ -136,22 +117,37 @@ export default function Reports() {
           Reports
           {overview.data && <span className="dashboard-tab-count">{overview.data.kpis.total}</span>}
         </span>
-        <Link to="/orbit-admin/banned-users" className="dashboard-tab">
-          <Ban size={16} />
-          Banned users
-        </Link>
+        {capabilities.moderation && (
+          <Link to="/orbit-admin/banned-users" className="dashboard-tab">
+            <Ban size={16} />
+            Banned users
+          </Link>
+        )}
       </nav>
 
-      {capped && (
+      {limit && (
         <div className="rp-notice" role="status">
           <Info size={18} aria-hidden="true" />
           <span>
-            Showing the latest {data?.upstreamLimit ?? 50} matching reports — the report service returns at most
-            that many, so older reports and all-time totals aren’t included. Narrow the filters to see specific ones.
+            {filters.outstanding
+              ? 'Showing the oldest ' + limit + ' matching unresolved reports. As you close them, the next cases appear.'
+              : 'Statistics and charts cover up to ' + limit + ' recent reports. Open the work queue for older unresolved cases.'}
+            {' '}Reporter insights sample up to 20 people per report. Open a report to see every complaint.
           </span>
         </div>
       )}
-      {exportError && <div className="rp-notice rp-notice-error" role="alert">{exportError}</div>}
+      {Number.isInteger(data?.unresolvedCount) && (
+        <div className="rp-notice">
+          <strong>{data.unresolvedCount} unresolved</strong>
+          {data.oldestUnresolvedAt && <span>Oldest · {formatDateTime(data.oldestUnresolvedAt)}</span>}
+          <button type="button" className="rp-btn" onClick={() => updateFilters({
+            outstanding: !filters.outstanding, status: [], targetType: [], reportType: [],
+            from: '', to: '', q: '', sort: 'created_at', order: filters.outstanding ? 'desc' : 'asc',
+          })}>{filters.outstanding ? 'Latest reports' : 'Review oldest first'}</button>
+        </div>
+      )}
+      {loadingId && <div className="rp-notice" role="status">Loading report…</div>}
+      {detailError && <div className="rp-notice rp-notice-error" role="alert">{detailError}</div>}
 
       <ReportsFilters
         filters={filters}
@@ -183,7 +179,7 @@ export default function Reports() {
             onSearch={(q) => updateFilters({ q })}
           />
 
-          <h2 className="rp-section-title">All reports</h2>
+          <h2 className="rp-section-title">{filters.outstanding ? 'Unresolved reports' : 'Latest reports'}</h2>
           <ReportsTable
             data={data}
             loading={list.loading}
@@ -193,7 +189,7 @@ export default function Reports() {
             onSort={onSort}
             onPage={(page) => updateFilters({ page }, { keepPage: true })}
             onPageSize={(pageSize) => updateFilters({ pageSize })}
-            onOpen={setSelected}
+            onOpen={openDetail}
             onClear={clearFilters}
           />
         </>
