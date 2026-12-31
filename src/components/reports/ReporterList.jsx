@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from './ReportsParts';
 import { REASON_META, formatDateTime, metaOf, timeAgo } from './reportMeta';
-import { ClampText, Initial, Thumb } from './ReportUi';
+import { getEvidence } from '../../services/adminApi';
+import { ClampText, Initial } from './ReportUi';
 
 const INITIAL_COUNT = 5;
 
@@ -21,7 +22,38 @@ function ReasonTally({ reporters }) {
   );
 }
 
-function Reporter({ p }) {
+function Evidence({ reportId, token, name }) {
+  const [image, setImage] = useState(null);
+  const [state, setState] = useState('');
+  const active = useRef(null);
+  useEffect(() => () => active.current?.abort(), []);
+  const show = async () => {
+    const request = new AbortController();
+    active.current = request;
+    setState('loading');
+    try {
+      const { jpeg } = await getEvidence(reportId, token, request.signal);
+      if (!request.signal.aborted) {
+        setImage('data:image/jpeg;base64,' + jpeg);
+        setState('');
+      }
+    } catch {
+      if (!request.signal.aborted) setState('error');
+    }
+  };
+  return (
+    <div>
+      <button type="button" className="rp-btn" disabled={state === 'loading'}
+        onClick={image ? () => setImage(null) : show}>
+        {image ? 'Hide screenshot' : state === 'loading' ? 'Loading…' : 'View screenshot'}
+      </button>
+      {state === 'error' && <p role="alert">Screenshot unavailable. Try again.</p>}
+      {image && <img src={image} alt={'Screenshot from ' + name} style={{ display: 'block', maxWidth: '100%' }} />}
+    </div>
+  );
+}
+
+function Reporter({ p, reportId }) {
   const name = p.name || 'Unknown';
   return (
     <li>
@@ -37,10 +69,8 @@ function Reporter({ p }) {
         {p.description
           ? <ClampText className="rp-quote" lines={3}>{p.description}</ClampText>
           : <p className="rp-muted rp-small">No description</p>}
-        {p.screenshot && (
-          <div className="rp-thumbs">
-            <Thumb url={p.screenshot} label={`Screenshot from ${name}`} />
-          </div>
+        {/^[a-f0-9]{64}$/.test(p.screenshot) && (
+          <Evidence key={p.screenshot} reportId={reportId} token={p.screenshot} name={name} />
         )}
       </div>
     </li>
@@ -48,7 +78,7 @@ function Reporter({ p }) {
 }
 
 /** Why it was reported: the reasons given, then each reporter, newest first. */
-export default function ReporterList({ reporters, count }) {
+export default function ReporterList({ reporters, count, reportId }) {
   const [all, setAll] = useState(false);
   const sorted = useMemo(
     () => [...reporters].sort((a, b) => (Date.parse(b.reportedAt) || 0) - (Date.parse(a.reportedAt) || 0)),
@@ -61,7 +91,7 @@ export default function ReporterList({ reporters, count }) {
       <h4>Why it was reported <span className="rp-count">{count}</span></h4>
       <ReasonTally reporters={reporters} />
       <ul className="rp-reporter-list">
-        {shown.map((p, i) => <Reporter key={`${p.id}-${i}`} p={p} />)}
+        {shown.map((p, i) => <Reporter key={`${p.id}-${i}`} p={p} reportId={reportId} />)}
       </ul>
       {sorted.length > INITIAL_COUNT && (
         <button type="button" className="rp-link-btn" onClick={() => setAll((v) => !v)} aria-expanded={all}>
