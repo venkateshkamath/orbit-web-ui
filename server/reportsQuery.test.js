@@ -91,7 +91,8 @@ test('search covers ids, reporters, descriptions and snapshot text, case-insensi
   const reports = fixtures();
   const f = (q) => applyFilters(reports, parseQuery({ q }).value).map((r) => r.id).sort();
   assert.deepEqual(f('RAVI'), ['b']);
-  assert.deepEqual(f('hello there'), ['b']);
+  assert.deepEqual(f('hello there'), []);
+  assert.ok(!JSON.stringify(reports).includes('hello there'));
   assert.deepEqual(f('free money'), ['c']);
   assert.deepEqual(f('mei'), ['c']); // secondary reporter
   assert.deepEqual(f('nothing-matches'), []);

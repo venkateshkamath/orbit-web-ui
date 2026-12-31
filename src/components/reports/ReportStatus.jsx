@@ -68,7 +68,7 @@ export default function ReportStatus({ report, onChanged, suggestion, onSuggesti
 
   const apply = async (note) => {
     try {
-      const { report: updated } = await updateReportStatus(report.id, target, note);
+      const { report: updated } = await updateReportStatus(report.id, target, note, report.revision);
       setTarget(null);
       setConflict('');
       onSuggestionDone?.();

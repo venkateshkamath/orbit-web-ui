@@ -100,12 +100,7 @@ function MessageCard({ s, live }) {
         </div>
         {contentChip(live, 'message')}
       </div>
-      {s.content && (
-        <div className="rp-evidence">
-          <ClampText lines={8}>{s.content}</ClampText>
-        </div>
-      )}
-      {s.image && <ImageLink url={s.image} label="Message attachment" />}
+      <p className="rp-muted rp-small">Message text and chat attachments are private.</p>
       {(s.event?.event_name || s.is_deleted) && (
         <div className="rp-subject-foot">
           {s.event?.event_name && (

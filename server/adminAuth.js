@@ -33,7 +33,7 @@ export function signToken({ sub, now = Date.now(), ttlMs = SESSION_TTL_MS, secre
   const key = getSecret(secret);
   if (!key) return null;
   const exp = now + ttlMs;
-  const payload = b64url(JSON.stringify({ sub, iat: now, exp }));
+  const payload = b64url(JSON.stringify({ sub, sid: crypto.randomUUID(), iat: now, exp }));
   const sig = b64url(sign(payload, key));
   return { token: `${payload}.${sig}`, expiresAt: exp };
 }
@@ -61,6 +61,7 @@ export function verifyToken(token, { now = Date.now(), secret } = {}) {
   try {
     const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
     if (!data || typeof data.exp !== 'number' || data.exp <= now) return null;
+    if (typeof data.sub !== 'string' || !data.sub.trim() || typeof data.sid !== 'string' || !data.sid) return null;
     return data;
   } catch {
     return null;
@@ -80,7 +81,7 @@ export function requireAdmin(req, res, next) {
     return res.status(500).json({ error: 'Admin authentication is not configured on the server.' });
   }
   const session = verifyToken(extractBearer(req));
-  if (!session) {
+  if (!session || session.sub !== process.env.ADMIN_USER) {
     return res.status(401).json({ error: 'Unauthorized.' });
   }
   req.admin = session;

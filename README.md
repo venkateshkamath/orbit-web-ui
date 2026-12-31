@@ -99,7 +99,10 @@ Local / alternate Node hosting still works via `npm run build && npm start`.
 | `ADMIN_PASS` | Admin dashboard password |
 | `ADMIN_SESSION_SECRET` | **Required for admin.** ≥32 random chars used to sign admin session tokens (e.g. `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`) |
 | `REPORT_API_URL` | Base URL of `orbit-report-core-api` (e.g. `http://localhost:8010`). Must be reachable from this server |
-| `REPORT_API_KEY` | Shared `x-api-key` for the report service. **Server-only** — never prefix with `VITE_` |
+| `REPORT_READ_KEY` | Read-only report service credential. **Server-only** — never prefix with `VITE_` |
+| `REPORT_STATUS_KEY` | Separate status credential, required only when editing is enabled. Never use the worker ingestion key. |
+| `REPORT_STATUS_UPDATES_ENABLED` | Server only. Defaults to `false`. Only `true` enables status changes. |
+| `ADMIN_MODERATION_ENABLED` | Server only. Defaults to `false`. Only `true` enables Orbit account and content lookups and actions. |
 | `ORBIT_API_URL` | Orbit backend base for public share OG (default `https://api.joinorbit.org`). Account bans use it too and have no default |
 | `ADMIN_API_KEY` | Required for account bans. Same value (≥32 chars) as in the Orbit backend. **Server-only** |
 | `SITE_URL` | Canonical site origin for OG URLs (default `https://www.joinorbit.org`) |
@@ -155,13 +158,26 @@ Admin view of user / catchup / message reports from the Orbit app: KPIs, trend &
 rule-based insights, combinable filters (status, reason, target, date range, search), sortable +
 paginated table, and a detail drawer with snapshot, reporters and screenshots. Filters live in the URL.
 
-- **Security:** `POST /api/admin/login` issues an HMAC-signed 8h token; every `/api/admin/*` data route verifies it.
-  The browser never sees `REPORT_API_KEY` — `server/adminRoutes.js` proxies `GET /reports` server-side
-  (`server/reportsClient.js`). Login is rate-limited per IP (best-effort / per instance).
-- **Known limit:** the report service returns at most the latest 50 reports with no pagination or stats, so
-  filtering, sorting, paging and analytics are computed here over those 50 (the UI shows a notice when capped).
-  Server-side paging/stats in `orbit-report-core-api` would lift this.
-- **Tests:** `npm test` (Node built-in runner, `server/*.test.js`).
+The dashboard defaults to **read-only**. Set both flags above to `false` or leave them unset.
+Configure `ADMIN_USER`, `ADMIN_PASS`, `ADMIN_SESSION_SECRET`, `REPORT_API_URL` and `REPORT_READ_KEY`
+on the server alongside the existing site settings. No Orbit moderation key or MongoDB URI is needed.
+Use separate synthetic data and credentials for development and preview. Keep all secrets out of
+`VITE_*`, source control and client code. For production, the Reports base URL is
+`https://reports.joinorbit.org` and the server key comes from SSM `/orbit-reports/prod/REPORT_READ_KEY`.
+
+- **Access** — Login issues a signed eight-hour token. Login and session verification return
+  `capabilities.reportStatusUpdates` and `capabilities.moderation` for the UI. The server checks
+  the session and current flags on each protected action. Missing or invalid sessions get 401
+  and disabled actions get 403. Reload after a configuration change to refresh the UI.
+- **Coverage** — The server requests up to 50 latest reports using `GET /reports`, passing through
+  a single status and a single target type when selected. It applies other filters, search, sorting,
+  pagination and statistics to that window. The unresolved queue advances oldest first as reports close.
+  The detail drawer fetches its own authenticated report. Screenshots require a fresh authorized request.
+  Ordinary lists share a 10-second cache only within the same signed session. Manual refresh bypasses cached and pending results. Visible tabs refresh every 60 seconds.
+  Sign in again after the upgrade. Legacy sessions lack the new session identifier. Manual email exports require a current admin session and an explicit EXPORT_EMAIL.
+  Message reports show metadata, reporter statements and private evidence. Chat bodies and chat attachments are excluded, including in older snapshots.
+- **Local checks** — Run `npm ci`, `npm test` and `npm run build`. The route tests use a loopback
+  server and synthetic responses. They need no live API keys or database access.
 
 ## 📁 Project Structure
 

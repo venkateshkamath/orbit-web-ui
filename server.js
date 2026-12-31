@@ -20,6 +20,7 @@ import compression from 'compression';
 import { fetchEventShare, renderEventShareHtml } from './eventSharePage.js';
 import { fetchProfileShare, renderProfileShareHtml } from './profileSharePage.js';
 import adminRoutes from './server/adminRoutes.js';
+import { requireAdmin } from './server/adminAuth.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -824,16 +825,16 @@ if (!process.env.VERCEL) {
 }
 
 // ─── POST /api/admin/email-export ───────────────────────────
-app.post('/api/admin/email-export', async (req, res) => {
+app.post('/api/admin/email-export', requireAdmin, async (req, res) => {
   try {
+    const targetEmail = process.env.EXPORT_EMAIL;
+    if (!targetEmail) return res.status(503).json({ error: 'Export destination unavailable.' });
     const { data: allData, error: dbError } = await supabase.from('waitlist').select('*');
     if (dbError) throw dbError;
 
     const csvContent = "Email,City,Age,Joined Date\n" + allData.map(s =>
       `${s.email},"${(s.city || '').replace(/"/g, '""')}",${s.age || ''},${new Date(s.created_at).toLocaleString()}`
     ).join('\n');
-
-    const targetEmail = process.env.EXPORT_EMAIL || 'irenik.tech@gmail.com';
 
     await sendResendEmail({
       fromName: 'Orbit Waitlist',
@@ -844,8 +845,8 @@ app.post('/api/admin/email-export', async (req, res) => {
     });
 
     res.json({ success: true, message: 'Export sent.' });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+  } catch {
+    res.status(500).json({ error: 'Export failed.' });
   }
 });
 

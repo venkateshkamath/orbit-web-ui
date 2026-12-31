@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Flag, X } from 'lucide-react';
+import { useAdminAuth } from '../../auth/adminAuthContext';
 import AccountModeration from './AccountModeration';
 import ActivityTimeline from './ActivityTimeline';
 import ContentModeration from './ContentModeration';
@@ -48,23 +49,24 @@ function reportSummary(report) {
   return parts.join(' · ');
 }
 
-function Tabs({ active, onChange, counts }) {
+function Tabs({ active, onChange, counts, moderation }) {
+  const tabs = moderation ? TABS : TABS.filter((t) => t.id !== 'actions');
   const onKeyDown = (e) => {
-    const i = TABS.findIndex((t) => t.id === active);
+    const i = tabs.findIndex((t) => t.id === active);
     let next = null;
-    if (e.key === 'ArrowRight') next = (i + 1) % TABS.length;
-    else if (e.key === 'ArrowLeft') next = (i - 1 + TABS.length) % TABS.length;
+    if (e.key === 'ArrowRight') next = (i + 1) % tabs.length;
+    else if (e.key === 'ArrowLeft') next = (i - 1 + tabs.length) % tabs.length;
     else if (e.key === 'Home') next = 0;
-    else if (e.key === 'End') next = TABS.length - 1;
+    else if (e.key === 'End') next = tabs.length - 1;
     if (next === null) return;
     e.preventDefault();
-    onChange(TABS[next].id);
-    document.getElementById(`rp-tab-${TABS[next].id}`)?.focus();
+    onChange(tabs[next].id);
+    document.getElementById(`rp-tab-${tabs[next].id}`)?.focus();
   };
 
   return (
     <div className="rp-tabs" role="tablist" aria-label="Report sections" onKeyDown={onKeyDown}>
-      {TABS.map((t) => (
+      {tabs.map((t) => (
         <button
           key={t.id}
           id={`rp-tab-${t.id}`}
@@ -86,6 +88,7 @@ function Tabs({ active, onChange, counts }) {
 
 /** The contents of the drawer for one report. Remounted per report, so tab and live state reset. */
 function ReportDetail({ report, onStatusChanged }) {
+  const { capabilities: { moderation, reportStatusUpdates } } = useAdminAuth();
   const bodyRef = useRef(null);
   const [tab, setTab] = useState('review');
   // Bumped when something is deleted or restored, so the account panel reloads its history.
@@ -120,7 +123,7 @@ function ReportDetail({ report, onStatusChanged }) {
   const target = TARGET_META[report.targetType];
   const Icon = target?.icon || Flag;
   const label = report.targetLabel || report.targetId;
-  const hasAccount = Boolean(accountFor(report).userId);
+  const hasAccount = moderation && Boolean(accountFor(report).userId);
   const counts = {
     activity: report.statusHistory.length + (live.account?.data?.history?.length ?? 0),
   };
@@ -135,20 +138,23 @@ function ReportDetail({ report, onStatusChanged }) {
           <div className="rp-drawer-badges">
             <Badge kind="target" value={report.targetType} />
             <Badge kind="reason" value={report.reportType} />
+            {!reportStatusUpdates && <Badge kind="status" value={report.status} />}
           </div>
           <h2 id="rp-drawer-title" title={label}>{label}</h2>
           <p className="rp-muted rp-small">{reportSummary(report)}</p>
         </div>
       </header>
 
-      <ReportStatus
-        report={report}
-        onChanged={onStatusChanged}
-        suggestion={suggestion}
-        onSuggestionDone={() => setSuggestion(null)}
-      />
+      {reportStatusUpdates && (
+        <ReportStatus
+          report={report}
+          onChanged={onStatusChanged}
+          suggestion={suggestion}
+          onSuggestionDone={() => setSuggestion(null)}
+        />
+      )}
 
-      <Tabs active={tab} onChange={changeTab} counts={counts} />
+      <Tabs active={tab} onChange={changeTab} counts={counts} moderation={moderation} />
 
       <div className="rp-drawer-body" ref={bodyRef}>
         {/* Both panels stay mounted so a half-filled form survives a switch of tab. */}
@@ -159,7 +165,7 @@ function ReportDetail({ report, onStatusChanged }) {
             <ReportSubject report={report} live={live} />
           </section>
 
-          <ReporterList reporters={report.reporters} count={report.reporterCount} />
+          <ReporterList reportId={report.id} reporters={report.reporters} count={report.reporterCount} />
 
           <details className="rp-fold rp-tech">
             <summary>Technical details</summary>
@@ -171,45 +177,47 @@ function ReportDetail({ report, onStatusChanged }) {
           </details>
         </div>
 
-        <div className="rp-panel" role="tabpanel" id="rp-panel-actions" aria-labelledby="rp-tab-actions" hidden={tab !== 'actions'}>
-          {contentFor(report).map(([kind, id], i) => {
-            const panel = (
-              <ContentModeration
-                key={`${report.id}-${kind}`}
-                kind={kind}
-                id={id}
-                onState={onContentState}
-                onChanged={(action) => {
-                  setHistoryVersion((n) => n + 1);
-                  if (action === 'delete') suggest(CONTENT_KINDS[kind].deleted, CONTENT_KINDS[kind].deletedNote);
-                }}
-              />
-            );
-            // Anything after the first item reaches further than the report itself (a message
-            // report can also cancel the whole catchup), so it stays tucked away until wanted.
-            if (i === 0) return panel;
-            return (
-              <details key={`${report.id}-${kind}`} className="rp-fold rp-more">
-                <summary>
-                  More actions · {kind === 'event' ? 'Catchup moderation (affects every attendee)' : CONTENT_KINDS[kind].title}
-                </summary>
-                {panel}
-              </details>
-            );
-          })}
+        {moderation && (
+          <div className="rp-panel" role="tabpanel" id="rp-panel-actions" aria-labelledby="rp-tab-actions" hidden={tab !== 'actions'}>
+            {contentFor(report).map(([kind, id], i) => {
+              const panel = (
+                <ContentModeration
+                  key={`${report.id}-${kind}`}
+                  kind={kind}
+                  id={id}
+                  onState={onContentState}
+                  onChanged={(action) => {
+                    setHistoryVersion((n) => n + 1);
+                    if (action === 'delete') suggest(CONTENT_KINDS[kind].deleted, CONTENT_KINDS[kind].deletedNote);
+                  }}
+                />
+              );
+              // Anything after the first item reaches further than the report itself (a message
+              // report can also cancel the whole catchup), so it stays tucked away until wanted.
+              if (i === 0) return panel;
+              return (
+                <details key={`${report.id}-${kind}`} className="rp-fold rp-more">
+                  <summary>
+                    More actions · {kind === 'event' ? 'Catchup moderation (affects every attendee)' : CONTENT_KINDS[kind].title}
+                  </summary>
+                  {panel}
+                </details>
+              );
+            })}
 
-          <AccountModeration
-            key={`${report.id}-${historyVersion}`}
-            {...accountFor(report)}
-            showHistory={false}
-            onStatus={onAccountStatus}
-            onChanged={(data, kind) => {
-              if (kind === 'ban') {
-                suggest(data.ban?.type === 'permanent' ? 'Account permanently banned.' : 'Account temporarily banned.', 'Banned the account.');
-              }
-            }}
-          />
-        </div>
+            <AccountModeration
+              key={`${report.id}-${historyVersion}`}
+              {...accountFor(report)}
+              showHistory={false}
+              onStatus={onAccountStatus}
+              onChanged={(data, kind) => {
+                if (kind === 'ban') {
+                  suggest(data.ban?.type === 'permanent' ? 'Account permanently banned.' : 'Account temporarily banned.', 'Banned the account.');
+                }
+              }}
+            />
+          </div>
+        )}
 
         <div className="rp-panel" role="tabpanel" id="rp-panel-activity" aria-labelledby="rp-tab-activity" hidden={tab !== 'activity'}>
           <ActivityTimeline report={report} account={live.account} hasAccount={hasAccount} />

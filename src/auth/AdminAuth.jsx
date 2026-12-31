@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Navigate, Outlet } from 'react-router-dom';
 import Login from '../components/Login';
 import { AdminAuthContext, useAdminAuth } from './adminAuthContext';
 import { UNAUTHORIZED_EVENT, clearToken, getToken, verifySession } from '../services/adminApi';
@@ -10,39 +10,55 @@ import { UNAUTHORIZED_EVENT, clearToken, getToken, verifySession } from '../serv
  */
 export function AdminAuthProvider({ children }) {
   const [status, setStatus] = useState(() => (getToken() ? 'checking' : 'anonymous'));
+  const [capabilities, setCapabilities] = useState({});
+
+  const markAuthenticated = useCallback((session) => {
+    setCapabilities({
+      reportStatusUpdates: session.capabilities?.reportStatusUpdates === true,
+      moderation: session.capabilities?.moderation === true,
+    });
+    setStatus('authenticated');
+  }, []);
+
+  const logout = useCallback(() => {
+    clearToken();
+    setCapabilities({});
+    setStatus('anonymous');
+  }, []);
 
   useEffect(() => {
     if (status !== 'checking') return undefined;
     const controller = new AbortController();
     verifySession(controller.signal)
-      .then(() => setStatus('authenticated'))
+      .then((session) => {
+        if (controller.signal.aborted) return;
+        if (session?.ok) markAuthenticated(session);
+        else logout();
+      })
       .catch((err) => {
         if (err?.name === 'AbortError') return;
-        clearToken();
-        setStatus('anonymous');
+        logout();
       });
     return () => controller.abort();
-  }, [status]);
+  }, [status, markAuthenticated, logout]);
 
   // Any 401 from the admin API signs the user out.
   useEffect(() => {
-    const onUnauthorized = () => setStatus('anonymous');
-    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
-    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
-  }, []);
-
-  const markAuthenticated = useCallback(() => setStatus('authenticated'), []);
-  const logout = useCallback(() => {
-    clearToken();
-    setStatus('anonymous');
-  }, []);
+    window.addEventListener(UNAUTHORIZED_EVENT, logout);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, logout);
+  }, [logout]);
 
   const value = useMemo(
-    () => ({ status, isAuthenticated: status === 'authenticated', markAuthenticated, logout }),
-    [status, markAuthenticated, logout],
+    () => ({ status, isAuthenticated: status === 'authenticated', capabilities, markAuthenticated, logout }),
+    [status, capabilities, markAuthenticated, logout],
   );
 
   return <AdminAuthContext.Provider value={value}>{children}</AdminAuthContext.Provider>;
+}
+
+export function RequireModeration({ children }) {
+  const { capabilities } = useAdminAuth();
+  return capabilities.moderation ? children : <Navigate to="/orbit-admin/reports" replace />;
 }
 
 /** Layout route: renders the nested admin page when signed in, otherwise the login form. */
